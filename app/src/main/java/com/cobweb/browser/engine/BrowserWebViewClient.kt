@@ -1,0 +1,120 @@
+package com.cobweb.browser.engine
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.webkit.WebViewAssetLoader
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import com.cobweb.browser.curtain.CurtainManager
+import com.cobweb.browser.search.UrlClassifier
+import com.cobweb.browser.shield.ShieldEngine
+import java.io.ByteArrayInputStream
+import java.net.URLEncoder
+
+class BrowserWebViewClient(
+    private val tabId: String,
+    private val shieldEngine: ShieldEngine,
+    private val events: BrowserEvents,
+    private val isShieldEnabled: () -> Boolean,
+    private val curtainCss: () -> String,
+    private val allowHttp: () -> Boolean = { false },
+    private val initialScrollY: Int = 0,
+    private val assetLoader: WebViewAssetLoader? = null
+) : WebViewClient() {
+
+    private var pendingScrollY = initialScrollY
+    private val emptyResponse = WebResourceResponse(
+        "text/plain", "utf-8", ByteArrayInputStream(ByteArray(0))
+    )
+
+    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+        val host = request.url.host
+        if (host == "appassets.androidplatform.net") {
+            return assetLoader?.shouldInterceptRequest(request.url) ?: super.shouldInterceptRequest(view, request)
+        }
+        if (host == null || request.isForMainFrame) return super.shouldInterceptRequest(view, request)
+        if (shieldEngine.shouldBlock(host, false, isShieldEnabled())) {
+            events.onShieldBlocked(tabId, host)
+            return emptyResponse
+        }
+        return super.shouldInterceptRequest(view, request)
+    }
+
+    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+        val uri = request.url
+        val scheme = uri.scheme?.lowercase() ?: return false
+        if (scheme == "http" || scheme == "https") {
+            if (scheme == "http" && !allowHttp()) {
+                view.loadUrl(UrlClassifier.upgradeToHttps(uri.toString()))
+                return true
+            }
+            return false
+        }
+        val intent = when (scheme) {
+            "tel" -> Intent(Intent.ACTION_DIAL, uri)
+            "mailto" -> Intent(Intent.ACTION_SENDTO, uri)
+            "sms" -> Intent(Intent.ACTION_SENDTO, uri)
+            "geo" -> Intent(Intent.ACTION_VIEW, uri)
+            "market" -> Intent(Intent.ACTION_VIEW, uri)
+            "intent" -> runCatching { Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME) }.getOrNull()
+            else -> null
+        } ?: return true
+        return try {
+            events.onExternalIntent(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        } catch (_: ActivityNotFoundException) {
+            true
+        }
+    }
+
+    override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+        super.onPageStarted(view, url, favicon)
+        if (!url.isNullOrEmpty()) events.onPageStarted(tabId, url)
+        applyCurtain(view)
+    }
+
+    override fun onPageFinished(view: WebView, url: String?) {
+        super.onPageFinished(view, url)
+        applyCurtain(view)
+        if (pendingScrollY > 0) {
+            val y = pendingScrollY
+            pendingScrollY = 0
+            view.post { view.scrollTo(0, y) }
+        }
+        if (!url.isNullOrEmpty()) {
+            events.onPageFinished(tabId, url, view.title)
+        }
+    }
+
+    fun applyCurtain(view: WebView) {
+        val css = curtainCss()
+        if (css.isBlank()) return
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            runCatching {
+                WebViewCompat.addDocumentStartJavaScript(view, CurtainManager.documentStartScript(css), setOf("*"))
+            }
+        }
+        runCatching { view.evaluateJavascript(CurtainManager.documentStartScript(css), null) }
+    }
+
+    override fun onReceivedSslError(view: WebView, handler: android.webkit.SslErrorHandler, error: android.net.http.SslError) {
+        // Never call handler.proceed(): show a native blocking interstitial instead.
+        handler.cancel()
+        runCatching { events.onSslError(tabId, Uri.parse(error.url).host ?: "") }
+    }
+
+    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+        super.onReceivedError(view, request, error)
+        if (request.isForMainFrame && error.errorCode != -1) {
+            val encoded = URLEncoder.encode(request.url.toString(), "UTF-8")
+            view.loadUrl("https://appassets.androidplatform.net/assets/error.html?url=$encoded")
+        }
+    }
+}

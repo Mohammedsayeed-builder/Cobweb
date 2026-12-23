@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="database" path="cobweb.db" />
+        <exclude domain="sharedpref" path="cobweb_preferences.preferences_pb" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="database" path="cobweb.db" />
+    </device-transfer>
+</data-extraction-rules>

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Page could not be loaded</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+         font-family: system-ui, -apple-system, Roboto, sans-serif; background: #FAFAFA; color: #141417; padding: 24px; box-sizing: border-box; }
+  @media (prefers-color-scheme: dark) { body { background: #111113; color: #F4F4F6; } }
+  main { max-width: 420px; text-align: center; }
+  h1 { font-size: 20px; font-weight: 600; letter-spacing: -0.3px; margin: 0 0 8px; }
+  p { font-size: 15px; line-height: 1.5; color: #63636B; margin: 0 0 24px; }
+  @media (prefers-color-scheme: dark) { p { color: #9E9EA8; } }
+  code { display: block; font-size: 12px; word-break: break-all; color: #9E9EA8; margin-bottom: 24px; }
+  button { font: inherit; font-size: 15px; font-weight: 500; padding: 12px 24px; border-radius: 12px;
+           border: 1px solid #E4E4E8; background: #FFFFFF; color: #141417; cursor: pointer; }
+  @media (prefers-color-scheme: dark) { button { background: #1B1B1F; color: #F4F4F6; border-color: #2E2E36; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Page could not be loaded</h1>
+  <p>Check your connection, or try the address again. Nothing was sent anywhere from this page.</p>
+  <code id="target"></code>
+  <button onclick="history.back()">Go back</button>
+</main>
+<script>
+  try { document.getElementById('target').textContent = new URLSearchParams(location.search).get('url') || ''; } catch (e) {}
+</script>
+</body>
+</html>

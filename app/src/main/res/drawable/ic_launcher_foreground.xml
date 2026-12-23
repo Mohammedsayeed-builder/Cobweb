@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cobweb logo: a 🕸️ spiderweb drawn as crisp radial spokes and scalloped rings. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#141417"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M54 54L95 54 M54 54L82.99 82.99 M54 54L54 95 M54 54L25.01 82.99 M54 54L13 54 M54 54L25.01 25.01 M54 54L54 13 M54 54L82.99 25.01 M65 54Q62.94 57.7 61.78 61.78 M61.78 61.78Q57.7 62.94 54 65 M54 65Q50.3 62.94 46.22 61.78 M46.22 61.78Q45.06 57.7 43 54 M43 54Q45.06 50.3 46.22 46.22 M46.22 46.22Q50.3 45.06 54 43 M54 43Q57.7 45.06 61.78 46.22 M61.78 46.22Q62.94 50.3 65 54 M75 54Q71.07 61.07 68.85 68.85 M68.85 68.85Q61.07 71.07 54 75 M54 75Q46.93 71.07 39.15 68.85 M39.15 68.85Q36.93 61.07 33 54 M33 54Q36.93 46.93 39.15 39.15 M39.15 39.15Q46.93 36.93 54 33 M54 33Q61.07 36.93 68.85 39.15 M68.85 39.15Q71.07 46.93 75 54 M85 54Q79.2 64.44 75.92 75.92 M75.92 75.92Q64.44 79.2 54 85 M54 85Q43.56 79.2 32.08 75.92 M32.08 75.92Q28.8 64.44 23 54 M23 54Q28.8 43.56 32.08 32.08 M32.08 32.08Q43.56 28.8 54 23 M54 23Q64.44 28.8 75.92 32.08 M75.92 32.08Q79.2 43.56 85 54 M95 54Q89.61 68.75 82.99 82.99 M82.99 82.99Q68.75 89.61 54 95 M54 95Q39.25 89.61 25.01 82.99 M25.01 82.99Q18.39 68.75 13 54 M13 54Q18.39 39.25 25.01 25.01 M25.01 25.01Q39.25 18.39 54 13 M54 13Q68.75 18.39 82.99 25.01 M82.99 25.01Q89.61 39.25 95 54" />
+    <path
+        android:fillColor="#141417"
+        android:pathData="M54,51.6a2.4,2.4 0,1 0,0 4.8a2.4,2.4 0,1 0,0 -4.8z" />
+</vector>
