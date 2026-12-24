@@ -12,7 +12,7 @@ import androidx.compose.ui.graphics.Color
 
 val LocalCobwebColors = staticCompositionLocalOf { cobwebColors(false) }
 
-val MaterialTheme.cobweb: CobwebColors
+val cobwebPalette: CobwebColors
     @Composable @ReadOnlyComposable get() = LocalCobwebColors.current
 
 @Composable

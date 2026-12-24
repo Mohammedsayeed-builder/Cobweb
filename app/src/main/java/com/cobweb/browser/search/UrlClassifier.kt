@@ -59,9 +59,12 @@ object UrlClassifier {
         return host.removePrefix("www.")
     }
 
-    fun displayDomain(url: String): String = runCatching {
-        URI(url).host?.let { normalizeHost(it) } ?: ""
-    }.getOrDefault("")
+    fun displayDomain(url: String): String {
+        if (!isHttpUrl(url)) return ""
+        return runCatching {
+            URI(url).host?.let { normalizeHost(it) } ?: ""
+        }.getOrDefault("")
+    }
 
     fun isHttpUrl(text: String): Boolean =
         text.startsWith("http://", ignoreCase = true) || text.startsWith("https://", ignoreCase = true)
@@ -77,7 +80,7 @@ object UrlClassifier {
     }
 
     fun upgradeToHttps(url: String): String =
-        if (url.startsWith("http://", ignoreCase = true)) "https://" + url.substring(8) else url
+        if (url.startsWith("http://", ignoreCase = true)) "https://" + url.substring(7) else url
 
     /** Normalizes a typed address by adding https:// when no scheme is present. */
     fun normalizeUrl(input: String, httpsFirst: Boolean = true): String? {

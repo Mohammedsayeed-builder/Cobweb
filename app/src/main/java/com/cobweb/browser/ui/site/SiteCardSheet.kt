@@ -1,5 +1,8 @@
 package com.cobweb.browser.ui.site
 
+import androidx.compose.material3.IconButton
+import com.cobweb.browser.data.model.activeTab
+import com.cobweb.browser.ui.theme.cobwebPalette
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -51,7 +54,7 @@ fun SiteCardSheet(
     onShareUrl: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val colors = MaterialTheme.cobweb
+    val colors = cobwebPalette
     val tab = state.activeTab()
     val host = state.siteSettings.host.ifBlank { UrlClassifier.displayDomain(tab?.url.orEmpty()) }
     val accent = state.spaces.firstOrNull { it.id == state.activeSpaceId }?.colorHex ?: SpaceAccents.SLATE
@@ -162,9 +165,10 @@ fun SiteCardSheet(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ToggleRow(title: String, subtitle: String?, checked: Boolean, onChange: () -> Unit) {
-    val colors = MaterialTheme.cobweb
+    val colors = cobwebPalette
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -180,9 +184,10 @@ private fun ToggleRow(title: String, subtitle: String?, checked: Boolean, onChan
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ActionChip(label: String, onClick: () -> Unit) {
-    val colors = MaterialTheme.cobweb
+    val colors = cobwebPalette
     Text(
         label,
         fontSize = 15.sp,
@@ -197,13 +202,14 @@ private fun ActionChip(label: String, onClick: () -> Unit) {
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ActionRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     onClick: () -> Unit
 ) {
-    val colors = MaterialTheme.cobweb
+    val colors = cobwebPalette
     Row(
         modifier = Modifier
             .fillMaxWidth()

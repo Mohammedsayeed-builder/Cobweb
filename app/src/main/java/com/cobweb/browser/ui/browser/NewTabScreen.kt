@@ -1,5 +1,6 @@
 package com.cobweb.browser.ui.browser
 
+import com.cobweb.browser.ui.theme.cobwebPalette
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -44,7 +45,7 @@ fun NewTabScreen(
     viewModel: BrowserViewModel,
     modifier: Modifier = Modifier
 ) {
-    val colors = MaterialTheme.cobweb
+    val colors = cobwebPalette
     val space = state.spaces.firstOrNull { it.id == state.activeSpaceId }
     val accent = space?.colorHex ?: SpaceAccents.SLATE
     val backdrop = when (state.prefs.newTabBackdrop) {
@@ -102,6 +103,7 @@ fun NewTabScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PinnedTile(
     tab: TabEntity,

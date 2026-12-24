@@ -1,5 +1,7 @@
 package com.cobweb.browser.ui.browser
 
+import com.cobweb.browser.data.model.activeTab
+import com.cobweb.browser.ui.theme.cobwebPalette
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -76,7 +78,7 @@ fun BottomOmniboxPill(
     onMore: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val colors = MaterialTheme.cobweb
+    val colors = cobwebPalette
     val haptic = LocalHapticFeedback.current
     val activeSpace = state.spaces.firstOrNull { it.id == state.activeSpaceId }
     val accent = activeSpace?.colorHex ?: SpaceAccents.SLATE
@@ -207,7 +209,7 @@ private fun LinearProgressHairline(progress: Int, color: Color) {
             .fillMaxWidth()
             .padding(bottom = 4.dp)
             .height(2.dp)
-            .background(MaterialTheme.cobweb.surfaceElevated)
+            .background(cobwebPalette.surfaceElevated)
     ) {
         Box(
             modifier = Modifier
@@ -218,6 +220,7 @@ private fun LinearProgressHairline(progress: Int, color: Color) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun OmniboxEditing(
     state: UiState,
@@ -226,7 +229,7 @@ private fun OmniboxEditing(
     isPrivate: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val colors = MaterialTheme.cobweb
+    val colors = cobwebPalette
     val focusRequester = remember { FocusRequester() }
     val clipboard = LocalClipboardManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -315,7 +318,7 @@ private fun OmniboxEditing(
                 }
             )
             IconButton(onClick = {
-                clipboard.currentClipboard?.text?.let { viewModel.onAddressChanged(it.text) }
+                clipboard.getText()?.let { viewModel.onAddressChanged(it.text) }
             }, modifier = Modifier.size(44.dp)) {
                 Text("Paste", fontSize = 13.sp, color = SpaceAccents.color(accent))
             }

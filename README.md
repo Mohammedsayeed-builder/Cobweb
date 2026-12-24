@@ -9,6 +9,8 @@
 - **No Chromium bundle, no accounts, no feed, no AI sidebar, no telemetry.**
 - **Min SDK 28 (Android 9)** · **Target SDK 35** · **Kotlin + Jetpack Compose** · **MIT License**
 
+**[⬇️ Download the latest signed APK](https://github.com/Mohammedsayeed-builder/Cobweb/releases/latest)** · [Release notes](docs/RELEASE_NOTES.md)
+
 ## What's inside
 
 | Feature | Notes |
@@ -31,11 +33,22 @@
 
 ```bash
 ./gradlew testDebugUnitTest assembleDebug
-# APK: app/build/outputs/apk/debug/app-debug.apk
+# Debug APK: app/build/outputs/apk/debug/app-debug.apk
 ./gradlew assembleRelease   # R8 minified + resource shrunk
+# Release APK: app/build/outputs/apk/release/app-release.apk
 ```
 
 Requires JDK 17+ and Android SDK Platform 35. Android Studio Ladybug or newer is recommended.
+
+For a signed release build, provide a keystore through environment variables (or place `cobweb-release.keystore` in the repo root; keystores are git-ignored):
+
+```bash
+export COBWEB_KEYSTORE=/absolute/path/to/cobweb-release.keystore
+export COBWEB_KEYSTORE_PASSWORD=your-store-password
+export COBWEB_KEY_ALIAS=cobweb
+export COBWEB_KEY_PASSWORD=your-key-password
+./gradlew assembleRelease
+```
 
 ## Project layout
 

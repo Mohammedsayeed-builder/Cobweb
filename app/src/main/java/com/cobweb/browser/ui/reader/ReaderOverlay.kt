@@ -1,5 +1,6 @@
 package com.cobweb.browser.ui.reader
 
+import androidx.compose.foundation.combinedClickable
 import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.compose.foundation.background
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -53,7 +55,7 @@ fun ReaderOverlay(
     val (bg, ink, muted) = palette
     val fontPx = (14f + state.readerFontScale * 10f).toInt().coerceIn(14, 24)
 
-    Column(modifier = modifier.fillMaxWidth().background(bg)) {
+    Column(modifier = modifier.fillMaxWidth().background(bg).statusBarsPadding()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -82,7 +84,7 @@ fun ReaderOverlay(
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (state.readerTheme == theme) muted.copy(alpha = 0.15f) else Color.Transparent)
-                            .androidx.compose.foundation.combinedClickable { viewModel.setReaderAppearance(theme = theme) }
+                            .combinedClickable { viewModel.setReaderAppearance(theme = theme) }
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                     )
                 }
@@ -93,7 +95,7 @@ fun ReaderOverlay(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
                         .background(muted.copy(alpha = 0.12f))
-                        .androidx.compose.foundation.combinedClickable { viewModel.setReaderAppearance(serif = !state.readerSerif) }
+                        .combinedClickable { viewModel.setReaderAppearance(serif = !state.readerSerif) }
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                 )
                 Spacer(Modifier.weight(1f))

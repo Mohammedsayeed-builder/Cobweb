@@ -1,5 +1,8 @@
 package com.cobweb.browser.ui.tabs
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import com.cobweb.browser.ui.theme.cobwebPalette
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -38,7 +41,7 @@ import com.cobweb.browser.ui.theme.tintAccent
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SpacesSheet(state: UiState, viewModel: BrowserViewModel, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.cobweb
+    val colors = cobwebPalette
     var name by remember { mutableStateOf("") }
     var colorHex by remember { mutableStateOf(SpaceAccents.INDIGO) }
 

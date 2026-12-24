@@ -7,6 +7,8 @@ import com.cobweb.browser.data.db.SpaceEntity
 import com.cobweb.browser.data.db.TabEntity
 import com.cobweb.browser.engine.Article
 
+fun UiState.activeTab(): TabEntity? = tabs.firstOrNull { it.id == activeTabId }
+
 data class DownloadItem(
     val id: Long,
     val fileName: String,

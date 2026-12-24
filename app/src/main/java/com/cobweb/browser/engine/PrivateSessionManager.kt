@@ -5,20 +5,21 @@ import android.webkit.CookieManager
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewDatabase
-import androidx.webkit.WebSettingsCompat
+import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Best-effort private session isolation on Android System WebView.
+ * Private session isolation on Android System WebView.
  *
- * Android's classic WebView cookie store is process-wide, so when
- * `MULTI_PROFILE` is unavailable we use non-persistent WebSettings, disable
- * cache/form data, and wipe cookies + storage on private session exit.
- * `FLAG_SECURE` and the exclusion of history / suggestions are handled by the
- * Activity and ViewModel.
+ * When WebView supports `MULTI_PROFILE`, private tabs are attached to a
+ * dedicated `ProfileStore` profile with separate cookies and storage. On older
+ * WebView versions we fall back to non-persistent WebSettings, no cache/form
+ * data, and wipe cookies + storage on private session exit. `FLAG_SECURE`,
+ * history exclusion and suggestion suppression are handled by the Activity and
+ * ViewModel.
  */
 class PrivateSessionManager(private val context: Context) {
     val supportsMultiProfile: Boolean
@@ -26,51 +27,44 @@ class PrivateSessionManager(private val context: Context) {
             WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
         }.getOrDefault(false)
 
+    private val profileName = "cobweb_private"
+
     fun configure(webView: WebView) {
         webView.settings.apply {
             saveFormData = false
             savePassword = false
             cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
-            setAppCacheEnabled(false)
             domStorageEnabled = false
             databaseEnabled = false
             allowFileAccess = false
             allowContentAccess = false
         }
-        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false)
+        if (!supportsMultiProfile) {
+            CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false)
+        }
+    }
+
+    /** Attaches the WebView to a dedicated ephemeral profile when supported. */
+    fun applyPrivateProfile(webView: WebView): Boolean {
+        if (!supportsMultiProfile) return false
+        return runCatching {
+            ProfileStore.getInstance().getOrCreateProfile(profileName)
+            WebViewCompat.setProfile(webView, profileName)
+            true
+        }.getOrDefault(false)
     }
 
     suspend fun clearPrivateData() = withContext(Dispatchers.IO) {
         runCatching {
-            CookieManager.getInstance().removeAllCookies(null)
-            CookieManager.getInstance().flush()
-            WebStorage.getInstance().deleteAllData()
-            WebViewDatabase.getInstance(context).clearFormData()
-            WebViewDatabase.getInstance(context).clearHttpAuthUsernamePassword()
+            if (supportsMultiProfile) {
+                ProfileStore.getInstance().deleteProfile(profileName)
+            } else {
+                CookieManager.getInstance().removeAllCookies(null)
+                CookieManager.getInstance().flush()
+                WebStorage.getInstance().deleteAllData()
+                WebViewDatabase.getInstance(context).clearFormData()
+                WebViewDatabase.getInstance(context).clearHttpAuthUsernamePassword()
+            }
         }
-    }
-
-    fun applyPrivateProfileIfSupported(webView: WebView): Boolean {
-        if (!supportsMultiProfile) return false
-        // On WebView implementations with MULTI_PROFILE, prefer an ephemeral
-        // ProfileStore profile via reflection so compilation stays compatible
-        // with older androidx.webkit versions available on the device.
-        return runCatching {
-            val storeClass = Class.forName("androidx.webkit.ProfileStore")
-            val getInstance = storeClass.getMethod("getInstance", Context::class.java)
-            val store = getInstance.invoke(null, context) ?: return@runCatching false
-            val createProfile = storeClass.getMethod("createProfile", String::class.java)
-            val profile = createProfile.invoke(store, "cobweb_private") ?: return@runCatching false
-            val ctor = WebView::class.java.getConstructor(
-                Context::class.java,
-                android.util.AttributeSet::class.java,
-                Int::class.javaPrimitiveType,
-                android.webkit.WebView.AssetLoader::class.java,
-                profile.javaClass
-            )
-            val ephemeral = ctor.newInstance(context, null, 0, null, profile) as WebView
-            webView.tag = ephemeral
-            true
-        }.getOrDefault(false)
     }
 }

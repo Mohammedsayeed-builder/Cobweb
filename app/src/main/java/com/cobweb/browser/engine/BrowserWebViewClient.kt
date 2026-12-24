@@ -9,6 +9,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -30,6 +31,7 @@ class BrowserWebViewClient(
 ) : WebViewClient() {
 
     private var pendingScrollY = initialScrollY
+    private var curtainScript: ScriptHandler? = null
     private val emptyResponse = WebResourceResponse(
         "text/plain", "utf-8", ByteArrayInputStream(ByteArray(0))
     )
@@ -94,14 +96,17 @@ class BrowserWebViewClient(
     }
 
     fun applyCurtain(view: WebView) {
-        val css = curtainCss()
-        if (css.isBlank()) return
+        val script = CurtainManager.documentStartScript(curtainCss())
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            // Re-register instead of accumulating one document-start script per update.
+            curtainScript?.let { handler ->
+                runCatching { handler.remove() }
+            }
             runCatching {
-                WebViewCompat.addDocumentStartJavaScript(view, CurtainManager.documentStartScript(css), setOf("*"))
+                curtainScript = WebViewCompat.addDocumentStartJavaScript(view, script, setOf("*"))
             }
         }
-        runCatching { view.evaluateJavascript(CurtainManager.documentStartScript(css), null) }
+        runCatching { view.evaluateJavascript(script, null) }
     }
 
     override fun onReceivedSslError(view: WebView, handler: android.webkit.SslErrorHandler, error: android.net.http.SslError) {

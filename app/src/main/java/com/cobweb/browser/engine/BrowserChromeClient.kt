@@ -53,7 +53,6 @@ class BrowserChromeClient(
             val osPermission = when (resource) {
                 PermissionRequest.RESOURCE_VIDEO_CAPTURE -> Manifest.permission.CAMERA
                 PermissionRequest.RESOURCE_AUDIO_CAPTURE -> Manifest.permission.RECORD_AUDIO
-                PermissionRequest.RESOURCE_AUDIO_CAPTURE_MIC -> Manifest.permission.RECORD_AUDIO
                 else -> null
             }
             osPermission != null && ContextCompat.checkSelfPermission(context, osPermission) == PackageManager.PERMISSION_GRANTED

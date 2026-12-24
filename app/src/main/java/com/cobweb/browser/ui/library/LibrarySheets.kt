@@ -1,5 +1,6 @@
 package com.cobweb.browser.ui.library
 
+import com.cobweb.browser.ui.theme.cobwebPalette
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -46,7 +47,7 @@ import java.util.Locale
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun BookmarksSheet(state: UiState, viewModel: BrowserViewModel, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.cobweb
+    val colors = cobwebPalette
     var query by remember { mutableStateOf("") }
     val items = state.bookmarks.filter { query.isBlank() || it.title.contains(query, true) || it.url.contains(query, true) }
     LibraryContainer("Bookmarks", modifier) {
@@ -82,7 +83,7 @@ fun BookmarksSheet(state: UiState, viewModel: BrowserViewModel, modifier: Modifi
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HistorySheet(state: UiState, viewModel: BrowserViewModel, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.cobweb
+    val colors = cobwebPalette
     var query by remember { mutableStateOf("") }
     val formatter = remember { SimpleDateFormat("MMM d", Locale.getDefault()) }
     val items = state.history.filter { query.isBlank() || it.title.contains(query, true) || it.url.contains(query, true) }
@@ -115,7 +116,7 @@ fun HistorySheet(state: UiState, viewModel: BrowserViewModel, modifier: Modifier
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HistoryRow(entry: HistoryEntity, date: String, viewModel: BrowserViewModel) {
-    val colors = MaterialTheme.cobweb
+    val colors = cobwebPalette
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -141,7 +142,7 @@ fun DownloadsSheet(
     onOpenDownload: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val colors = MaterialTheme.cobweb
+    val colors = cobwebPalette
     LibraryContainer("Downloads", modifier) {
         if (state.downloads.isEmpty()) EmptyNote("No downloads yet.")
         LazyColumn(modifier = Modifier.height(340.dp)) {
@@ -174,8 +175,8 @@ fun DownloadsSheet(
 }
 
 @Composable
-private fun LibraryContainer(title: String, modifier: Modifier = Modifier, content: @Composable Column.() -> Unit) {
-    val colors = MaterialTheme.cobweb
+private fun LibraryContainer(title: String, modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val colors = cobwebPalette
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -191,5 +192,5 @@ private fun LibraryContainer(title: String, modifier: Modifier = Modifier, conte
 
 @Composable
 private fun EmptyNote(text: String) {
-    Text(text, fontSize = 13.sp, color = MaterialTheme.cobweb.textSecondary, modifier = Modifier.padding(vertical = 28.dp))
+    Text(text, fontSize = 13.sp, color = cobwebPalette.textSecondary, modifier = Modifier.padding(vertical = 28.dp))
 }

@@ -1,5 +1,6 @@
 package com.cobweb.browser.ui.browser
 
+import com.cobweb.browser.ui.theme.cobwebPalette
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,7 +29,7 @@ import com.cobweb.browser.data.model.UiState
 @Composable
 fun FindOnPageBar(state: UiState, viewModel: BrowserViewModel, modifier: Modifier = Modifier) {
     if (!state.findOpen) return
-    val colors = MaterialTheme.cobweb
+    val colors = cobwebPalette
     Row(
         modifier = modifier
             .fillMaxWidth()

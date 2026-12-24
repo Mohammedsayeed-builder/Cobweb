@@ -42,7 +42,6 @@ object CurtainManager {
      * elements never paint a single frame.
      */
     fun documentStartScript(css: String): String {
-        if (css.isBlank()) return ""
         return """
             (function(){
               try {

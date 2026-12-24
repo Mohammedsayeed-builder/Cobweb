@@ -1,5 +1,7 @@
 package com.cobweb.browser.ui.tabs
 
+import androidx.compose.ui.graphics.asImageBitmap
+import com.cobweb.browser.ui.theme.cobwebPalette
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,7 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Grid2X2
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material3.HorizontalDivider
@@ -43,6 +45,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -68,9 +72,10 @@ fun TabSwitcherSheet(
     viewModel: BrowserViewModel,
     modifier: Modifier = Modifier
 ) {
-    val colors = MaterialTheme.cobweb
+    val colors = cobwebPalette
     var filter by remember { mutableStateOf("") }
     var showPrivate by remember { mutableStateOf(false) }
+    val filterFocus = remember { FocusRequester() }
     val space = state.spaces.firstOrNull { it.id == state.activeSpaceId }
     val accent = space?.colorHex ?: SpaceAccents.SLATE
     val visible = state.tabs.filter {
@@ -99,7 +104,7 @@ fun TabSwitcherSheet(
                 color = colors.textPrimary,
                 modifier = Modifier.weight(1f)
             )
-            IconButton(onClick = { viewModel.setSheet(SheetState.Settings) }) {
+            IconButton(onClick = { runCatching { filterFocus.requestFocus() } }) {
                 Icon(Icons.Default.Search, contentDescription = "Search open tabs")
             }
             IconButton(onClick = {
@@ -107,7 +112,7 @@ fun TabSwitcherSheet(
                 viewModel.updatePrefs { it.copy(tabViewMode = next) }
             }) {
                 Icon(
-                    if (state.tabViewMode == "grid") Icons.Default.ViewAgenda else Icons.Default.Grid2X2,
+                    if (state.tabViewMode == "grid") Icons.Default.ViewAgenda else Icons.Default.GridView,
                     contentDescription = "Toggle tab view"
                 )
             }
@@ -128,7 +133,7 @@ fun TabSwitcherSheet(
             onValueChange = { filter = it },
             placeholder = { Text("Search open tabs", fontSize = 13.sp) },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+            modifier = Modifier.fillMaxWidth().focusRequester(filterFocus).padding(vertical = 4.dp)
         )
 
         // Pinned shortcuts row
@@ -218,7 +223,7 @@ fun TabSwitcherSheet(
             IconButton(onClick = { viewModel.setSheet(SheetState.Spaces) }) {
                 Icon(Icons.Default.Add, contentDescription = "New Space")
             }
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.width(8.dp))
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
@@ -244,7 +249,7 @@ private fun TabCard(
     viewModel: BrowserViewModel,
     large: Boolean
 ) {
-    val colors = MaterialTheme.cobweb
+    val colors = cobwebPalette
     val host = UrlClassifier.displayDomain(tab.url)
     val thumbnail = tab.thumbnailPath?.let { File(it) }?.takeIf { it.exists() }
     val thumbnailBitmap = remember(tab.thumbnailPath) {

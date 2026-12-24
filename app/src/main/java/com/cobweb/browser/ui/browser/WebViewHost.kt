@@ -1,7 +1,9 @@
 package com.cobweb.browser.ui.browser
 
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.WebView
+import android.widget.FrameLayout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -26,13 +28,32 @@ fun WebViewHost(
     AndroidView(
         modifier = modifier.fillMaxSize(),
         factory = { context ->
-            val web = viewModel.obtainWebView(tab) ?: WebView(context)
-            web.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
-                viewModel.onScrollChanged(scrollY, scrollY > oldScrollY)
+            FrameLayout(context).apply {
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
             }
-            web
         },
-        update = { _ -> }
+        update = { container ->
+            // Swap the pooled WebView for the current tab without recreating the container.
+            val web = viewModel.obtainWebView(tab)
+            if (web != null && web.parent !== container) {
+                (web.parent as? ViewGroup)?.removeView(web)
+                container.removeAllViews()
+                web.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+                    viewModel.onScrollChanged(scrollY, scrollY > oldScrollY)
+                }
+                container.addView(
+                    web,
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                )
+            }
+        },
+        onRelease = { container -> container.removeAllViews() }
     )
 }
 

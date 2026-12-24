@@ -32,9 +32,9 @@ class WebViewPool(
     private val events: BrowserEvents,
     private val privateSessionManager: PrivateSessionManager
 ) {
-    private val assetLoader = WebViewAssetLoader.Builder(context)
-        .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context))
+    private val assetLoader = WebViewAssetLoader.Builder()
         .setDomain("appassets.androidplatform.net")
+        .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context))
         .build()
 
     private val live = object : LinkedHashMap<String, TabRuntime>(8, 0.75f, true) {
@@ -64,8 +64,10 @@ class WebViewPool(
         }
 
         val webView = WebView(context.applicationContext)
+        // Profile must be set before any page load.
+        val isolatedProfile = tab.isPrivate && privateSessionManager.applyPrivateProfile(webView)
         configureSettings(webView, tab, site, darkenPages)
-        if (tab.isPrivate) privateSessionManager.configure(webView)
+        if (tab.isPrivate && !isolatedProfile) privateSessionManager.configure(webView)
 
         val client = BrowserWebViewClient(
             tabId = tab.id,
@@ -88,7 +90,7 @@ class WebViewPool(
                 webView,
                 "cobwebCurtain",
                 setOf("*")
-            ) { _, message, _ ->
+            ) { _, message, _, _, _ ->
                 runCatching {
                     val obj = JSONObject(message.data)
                     if (obj.optString("type") == "cobweb-curtain-candidate") {
@@ -118,7 +120,6 @@ class WebViewPool(
             domStorageEnabled = !tab.isPrivate
             databaseEnabled = !tab.isPrivate
             saveFormData = !tab.isPrivate
-            setAppCacheEnabled(false)
             useWideViewPort = site.desktopMode
             loadWithOverviewMode = site.desktopMode
             setSupportZoom(true)
@@ -175,15 +176,13 @@ class WebViewPool(
 
     /** Evicts least-recently-used tabs beyond the warm cap, respecting keepAwake. */
     fun evictExcept(activeId: String, keepAwakeIds: Set<String>) {
-        val iterator = live.entries.iterator()
-        while (live.size > maxWarm + 1 && iterator.hasNext()) {
-            val entry = iterator.next()
-            if (entry.key == activeId || keepAwakeIds.contains(entry.key)) continue
-            sleepTab(entry.key)
-            // Recreate iterator after structural modification.
-            break
+        if (live.size <= maxWarm + 1) return
+        // Snapshot keys first (iteration order is LRU) to avoid structural-modification issues.
+        val candidates = live.keys.filter { it != activeId && it !in keepAwakeIds }
+        for (id in candidates) {
+            if (live.size <= maxWarm + 1) break
+            sleepTab(id)
         }
-        if (live.size > maxWarm + 1) evictExcept(activeId, keepAwakeIds)
     }
 
     fun pauseAll() = live.values.forEach { runCatching { it.webView.onPause() } }

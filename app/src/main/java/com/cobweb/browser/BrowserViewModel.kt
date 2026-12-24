@@ -25,6 +25,7 @@ import com.cobweb.browser.data.model.CurtainCandidate
 import com.cobweb.browser.data.model.DownloadItem
 import com.cobweb.browser.data.model.SheetState
 import com.cobweb.browser.data.model.UiState
+import com.cobweb.browser.data.model.activeTab
 import com.cobweb.browser.data.prefs.BrowserPreferences
 import com.cobweb.browser.engine.Article
 import com.cobweb.browser.engine.BrowserEvents
@@ -40,6 +41,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -129,8 +131,6 @@ class BrowserViewModel(private val container: AppContainer) : ViewModel(), Brows
             ensureDefaults()
         }
     }
-
-    private fun UiState.activeTab(): TabEntity? = tabs.firstOrNull { it.id == activeTabId }
 
     private suspend fun ensureDefaults() {
         val existing = db.spaceDao().getAll()
@@ -404,9 +404,7 @@ class BrowserViewModel(private val container: AppContainer) : ViewModel(), Brows
     private suspend fun refreshSiteState(host: String) {
         val settings = if (host.isBlank()) SiteSettingsEntity("") else
             db.siteSettingsDao().get(host) ?: SiteSettingsEntity(host, shieldEnabled = _state.value.prefs.shieldDefault)
-        val hidden = if (host.isBlank()) emptyList() else db.hiddenElementDao().observeByHost(host).let { flow ->
-            kotlinx.coroutines.flow.first(flow)
-        }
+        val hidden = if (host.isBlank()) emptyList() else db.hiddenElementDao().observeByHost(host).first()
         _state.update { it.copy(siteSettings = settings, hiddenElements = hidden) }
     }
 
@@ -459,7 +457,7 @@ class BrowserViewModel(private val container: AppContainer) : ViewModel(), Brows
         viewModelScope.launch {
             val entity = HiddenElementEntity(host = host, cssSelector = selector)
             db.hiddenElementDao().insert(entity)
-            val updated = db.hiddenElementDao().observeByHost(host).let { kotlinx.coroutines.flow.first(it) }
+            val updated = db.hiddenElementDao().observeByHost(host).first()
             _state.update {
                 it.copy(
                     curtainActive = false,
@@ -476,7 +474,7 @@ class BrowserViewModel(private val container: AppContainer) : ViewModel(), Brows
         viewModelScope.launch {
             db.hiddenElementDao().delete(element)
             val host = _state.value.siteSettings.host
-            val updated = db.hiddenElementDao().observeByHost(host).let { kotlinx.coroutines.flow.first(it) }
+            val updated = db.hiddenElementDao().observeByHost(host).first()
             _state.update { it.copy(hiddenElements = updated) }
             pool?.get(_state.value.activeTabId ?: "")?.client
                 ?.applyCurtain(pool!!.get(_state.value.activeTabId!!)!!.webView)
@@ -591,7 +589,7 @@ class BrowserViewModel(private val container: AppContainer) : ViewModel(), Brows
                 val sizeIdx = c.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
                 val statusIdx = c.getColumnIndex(DownloadManager.COLUMN_STATUS)
                 val uriIdx = c.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)
-                val mimeIdx = c.getColumnIndex(DownloadManager.COLUMN_MIME_TYPE)
+                val mimeIdx = c.getColumnIndex(DownloadManager.COLUMN_MEDIA_TYPE)
                 while (c.moveToNext()) {
                     items.add(
                         DownloadItem(
@@ -731,6 +729,7 @@ class BrowserViewModel(private val container: AppContainer) : ViewModel(), Brows
     }
 
     override fun onPageFinished(tabId: String, url: String, title: String?) {
+        loadedUrls[tabId] = url
         val host = UrlClassifier.displayDomain(url)
         _state.update { it.copy(isLoadingPage = false, progress = 100, secure = url.startsWith("https://")) }
         viewModelScope.launch {
@@ -797,8 +796,9 @@ class BrowserViewModel(private val container: AppContainer) : ViewModel(), Brows
     }
 
     fun sleepTab(id: String) {
-        val tab = _state.value.tabs.firstOrNull { it.id == id } ?: return
-        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        if (_state.value.tabs.none { it.id == id }) return
+        // WebView methods must run on the main thread; Room suspend calls handle their own IO.
+        viewModelScope.launch {
             val thumb = pool?.sleepTab(id)
             db.tabDao().get(id)?.let { db.tabDao().update(it.copy(thumbnailPath = thumb ?: it.thumbnailPath)) }
         }
@@ -816,6 +816,8 @@ class BrowserViewModel(private val container: AppContainer) : ViewModel(), Brows
     }
 
     override fun onCurtainCandidate(tabId: String, selector: String, label: String) {
+        val current = _state.value
+        if (!current.curtainActive || current.activeTabId != tabId) return
         _state.update { it.copy(curtainCandidate = CurtainCandidate(tabId, selector, label), curtainActive = true) }
     }
 

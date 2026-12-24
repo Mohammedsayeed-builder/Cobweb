@@ -1,5 +1,7 @@
 package com.cobweb.browser.ui.browser
 
+import com.cobweb.browser.data.model.activeTab
+import com.cobweb.browser.ui.theme.cobwebPalette
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -63,7 +65,7 @@ import com.cobweb.browser.ui.tabs.SpacesSheet
 import com.cobweb.browser.ui.tabs.TabSwitcherSheet
 import com.cobweb.browser.ui.theme.SpaceAccents
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun BrowserScreen(
     state: UiState,
@@ -76,7 +78,7 @@ fun BrowserScreen(
     onEnterPip: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val colors = MaterialTheme.cobweb
+    val colors = cobwebPalette
     var menuOpen by remember { mutableStateOf(false) }
     val activeTab = state.activeTab()
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -115,9 +117,7 @@ fun BrowserScreen(
                     state = state,
                     viewModel = viewModel,
                     onMore = { menuOpen = true },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .then(if (state.isLoadingPage) Modifier.padding(top = 2.dp) else Modifier)
+                    modifier = Modifier.then(if (state.isLoadingPage) Modifier.padding(top = 2.dp) else Modifier)
                 )
             }
         }
@@ -191,7 +191,8 @@ fun BrowserScreen(
                 action = { TextButton(onClick = { viewModel.undoCloseTab() }) { Text("Undo") } },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 76.dp + navInset, horizontal = 12.dp)
+                    .padding(horizontal = 12.dp)
+                    .padding(bottom = 76.dp + navInset)
             ) {
                 Text("Tab closed", fontSize = 14.sp)
             }
@@ -236,7 +237,7 @@ fun BrowserScreen(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CurtainBar(state: UiState, viewModel: BrowserViewModel, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.cobweb
+    val colors = cobwebPalette
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -269,7 +270,7 @@ private fun BlockingInterstitial(
     onCancel: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val colors = MaterialTheme.cobweb
+    val colors = cobwebPalette
     Column(
         modifier = modifier
             .background(colors.canvas)

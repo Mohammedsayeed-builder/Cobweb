@@ -1,5 +1,8 @@
 package com.cobweb.browser.ui.settings
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import com.cobweb.browser.ui.theme.cobwebPalette
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -53,7 +56,7 @@ fun SettingsScreen(
     onImport: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val colors = MaterialTheme.cobweb
+    val colors = cobwebPalette
     val prefs = state.prefs
     var section by remember { mutableStateOf("General") }
 
@@ -195,16 +198,17 @@ fun SettingsScreen(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun Modifier.horizontalScrollRow(): Modifier = this.then(
-    androidx.compose.foundation.horizontalScroll(androidx.compose.foundation.rememberScrollState())
+    horizontalScroll(rememberScrollState())
 )
 
 @Composable
 private fun SectionTitle(text: String) {
     Text(
         text.uppercase(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.cobweb.textSecondary,
+        color = cobwebPalette.textSecondary,
         modifier = Modifier.padding(top = 16.dp, bottom = 6.dp)
     )
 }
@@ -212,7 +216,7 @@ private fun SectionTitle(text: String) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RowShell(title: String, subtitle: String? = null, trailing: @Composable () -> Unit, onClick: () -> Unit = {}) {
-    val colors = MaterialTheme.cobweb
+    val colors = cobwebPalette
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -237,7 +241,7 @@ private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChang
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ActionRow(title: String, onClick: () -> Unit) {
-    val colors = MaterialTheme.cobweb
+    val colors = cobwebPalette
     RowShell(title, null, {
         Text("›", fontSize = 20.sp, color = colors.textSecondary)
     }, onClick)
@@ -247,7 +251,7 @@ private fun ActionRow(title: String, onClick: () -> Unit) {
 @Composable
 private fun OptionsRow(title: String, options: Array<String>, selected: String, onSelect: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
-    val colors = MaterialTheme.cobweb
+    val colors = cobwebPalette
     Column {
         RowShell(title, null, {
             Text(selected, fontSize = 13.sp, color = colors.textSecondary)

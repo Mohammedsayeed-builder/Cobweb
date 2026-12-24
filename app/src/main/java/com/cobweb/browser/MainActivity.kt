@@ -1,5 +1,6 @@
 package com.cobweb.browser
 
+import com.cobweb.browser.data.model.activeTab
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -160,6 +161,11 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        container.webViewPool?.resumeAll()
     }
 
     override fun onPause() {
