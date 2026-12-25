@@ -1,33 +1,51 @@
 package com.cobweb.browser.shield
 
 import android.content.Context
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Collections
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Lock-free, O(labels) host-suffix ad & tracker blocker.
- * Loads its compact domain list off the main thread at startup and never blocks
- * main-frame navigation.
+ * Blocked domains can be hot-swapped after a user-triggered filter refresh.
  */
-class ShieldEngine(private val blockedDomains: Set<String> = emptySet()) {
-    private val domains = Collections.unmodifiableSet(blockedDomains)
-    private val blockedTotal = AtomicInteger(0)
+class ShieldEngine(blockedDomains: Set<String> = emptySet()) {
+    @Volatile
+    private var domains: Set<String> = Collections.unmodifiableSet(blockedDomains)
 
     val size: Int get() = domains.size
-    val totalBlocked: Int get() = blockedTotal.get()
+
+    fun updateDomains(newDomains: Set<String>) {
+        domains = Collections.unmodifiableSet(newDomains)
+    }
+
+    fun snapshot(): Set<String> = domains
 
     companion object {
-        suspend fun load(context: Context): ShieldEngine = withContext(Dispatchers.Default) {
-            val lines = runCatching {
-                context.assets.open("shield/blocklist_domains.txt").bufferedReader().useLines { seq ->
-                    seq.map { it.trim().lowercase() }
-                        .filter { it.isNotEmpty() && !it.startsWith("#") }
-                        .toSet()
-                }
+        const val CACHE_RELATIVE_PATH = "shield/blocklist.txt"
+
+        suspend fun load(context: Context): ShieldEngine {
+            val cached = cachedFile(context)
+            val fromCache = runCatching {
+                if (cached.isFile && cached.length() in 1..(8 * 1024 * 1024)) parseBlocklist(cached.readText())
+                else emptySet()
             }.getOrDefault(emptySet())
-            ShieldEngine(lines)
+            val lines = if (fromCache.isNotEmpty()) fromCache else runCatching {
+                context.assets.open("shield/blocklist_domains.txt").bufferedReader().use { it.readText() }.let(::parseBlocklist)
+            }.getOrDefault(emptySet())
+            return ShieldEngine(lines)
+        }
+
+        fun cachedFile(context: Context): File = File(context.filesDir, CACHE_RELATIVE_PATH)
+
+        /** Parses a newline-delimited blocklist, ignoring comments and invalid entries. */
+        fun parseBlocklist(text: String): Set<String> {
+            val domainRegex = Regex("^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
+            return text.lineSequence()
+                .map { it.trim().lowercase() }
+                .filter { it.isNotEmpty() && !it.startsWith("#") && !it.startsWith("!") }
+                .map { it.removePrefix("||").trimEnd('^', '/') }
+                .filter { domainRegex.matches(it) && !it.all { ch -> ch.isDigit() || ch == '.' } }
+                .toSet()
         }
 
         /** Walk dot-separated suffixes; single-label hosts match exactly only. */
@@ -53,10 +71,6 @@ class ShieldEngine(private val blockedDomains: Set<String> = emptySet()) {
      */
     fun shouldBlock(requestHost: String?, isMainFrame: Boolean, siteShieldEnabled: Boolean): Boolean {
         if (isMainFrame || !siteShieldEnabled || requestHost.isNullOrBlank()) return false
-        val blocked = isBlocked(requestHost)
-        if (blocked) blockedTotal.incrementAndGet()
-        return blocked
+        return isBlocked(requestHost)
     }
-
-    fun resetCounter() = blockedTotal.set(0)
 }

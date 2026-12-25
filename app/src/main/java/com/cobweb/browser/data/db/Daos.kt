@@ -51,6 +51,9 @@ interface TabDao {
 
     @Query("DELETE FROM tabs WHERE isPrivate = 1")
     suspend fun deletePrivate()
+
+    @Query("SELECT * FROM tabs WHERE isPrivate = 1")
+    suspend fun getPrivate(): List<TabEntity>
 }
 
 @Dao
@@ -63,6 +66,9 @@ interface HistoryDao {
 
     @Query("SELECT * FROM history ORDER BY visitedAt DESC LIMIT :limit")
     suspend fun autocomplete(limit: Int = 12): List<HistoryEntity>
+
+    @Query("SELECT * FROM history ORDER BY visitedAt DESC LIMIT :limit")
+    suspend fun getAll(limit: Int = 5000): List<HistoryEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entry: HistoryEntity): Long
@@ -82,6 +88,9 @@ interface BookmarkDao {
     @Query("SELECT * FROM bookmarks ORDER BY createdAt DESC")
     fun observeAll(): Flow<List<BookmarkEntity>>
 
+    @Query("SELECT * FROM bookmarks ORDER BY createdAt DESC")
+    suspend fun getAll(): List<BookmarkEntity>
+
     @Query("SELECT * FROM bookmarks WHERE url LIKE '%' || :query || '%' OR title LIKE '%' || :query || '%' ORDER BY createdAt DESC")
     suspend fun search(query: String): List<BookmarkEntity>
 
@@ -100,6 +109,9 @@ interface SiteSettingsDao {
     @Query("SELECT * FROM site_settings WHERE host = :host")
     suspend fun get(host: String): SiteSettingsEntity?
 
+    @Query("SELECT * FROM site_settings ORDER BY host ASC")
+    suspend fun getAll(): List<SiteSettingsEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(settings: SiteSettingsEntity)
 
@@ -111,6 +123,9 @@ interface SiteSettingsDao {
 interface HiddenElementDao {
     @Query("SELECT * FROM hidden_elements WHERE host = :host ORDER BY createdAt ASC")
     fun observeByHost(host: String): Flow<List<HiddenElementEntity>>
+
+    @Query("SELECT * FROM hidden_elements WHERE host = :host ORDER BY createdAt ASC")
+    suspend fun getByHost(host: String): List<HiddenElementEntity>
 
     @Query("SELECT * FROM hidden_elements ORDER BY createdAt ASC")
     suspend fun getAll(): List<HiddenElementEntity>
@@ -125,5 +140,44 @@ interface HiddenElementDao {
     suspend fun clearHost(host: String)
 
     @Query("DELETE FROM hidden_elements")
+    suspend fun clearAll()
+}
+
+@Dao
+interface ArchivedTabDao {
+    @Query("SELECT * FROM archived_tabs ORDER BY archivedAt DESC")
+    fun observeAll(): Flow<List<ArchivedTabEntity>>
+
+    @Query("SELECT * FROM archived_tabs ORDER BY archivedAt DESC")
+    suspend fun getAll(): List<ArchivedTabEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(tab: ArchivedTabEntity)
+
+    @Delete
+    suspend fun delete(tab: ArchivedTabEntity)
+
+    @Query("DELETE FROM archived_tabs WHERE archivedAt < :before")
+    suspend fun clearBefore(before: Long)
+
+    @Query("DELETE FROM archived_tabs")
+    suspend fun clearAll()
+}
+
+@Dao
+interface OfflinePageDao {
+    @Query("SELECT * FROM offline_pages ORDER BY savedAt DESC")
+    fun observeAll(): Flow<List<OfflinePageEntity>>
+
+    @Query("SELECT * FROM offline_pages ORDER BY savedAt DESC")
+    suspend fun getAll(): List<OfflinePageEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(page: OfflinePageEntity)
+
+    @Delete
+    suspend fun delete(page: OfflinePageEntity)
+
+    @Query("DELETE FROM offline_pages")
     suspend fun clearAll()
 }

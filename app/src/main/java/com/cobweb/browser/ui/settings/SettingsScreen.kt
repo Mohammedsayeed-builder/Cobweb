@@ -1,28 +1,30 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.cobweb.browser.ui.settings
 
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
-import com.cobweb.browser.ui.theme.cobwebPalette
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,36 +35,47 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cobweb.browser.BrowserViewModel
+import com.cobweb.browser.BuildConfig
+import com.cobweb.browser.backup.LocalBackupManager
 import com.cobweb.browser.data.model.SheetState
 import com.cobweb.browser.data.model.UiState
 import com.cobweb.browser.data.prefs.BrowserPreferences
+import com.cobweb.browser.search.OmniboxCommands
 import com.cobweb.browser.search.SearchEngines
 import com.cobweb.browser.ui.components.WebLogo
-import com.cobweb.browser.ui.theme.SpaceAccents
+import com.cobweb.browser.ui.theme.CardShape
+import com.cobweb.browser.ui.theme.ChipShape
+import com.cobweb.browser.ui.theme.CobwebText
 import com.cobweb.browser.ui.theme.SheetTopShape
-import com.cobweb.browser.ui.theme.tintAccent
+import com.cobweb.browser.ui.theme.cobwebPalette
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SettingsScreen(
     state: UiState,
     viewModel: BrowserViewModel,
     onExport: () -> Unit,
     onImport: () -> Unit,
+    onPickSyncFolder: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = cobwebPalette
     val prefs = state.prefs
-    var section by remember { mutableStateOf("General") }
 
     Column(
         modifier = modifier
-            .fillMaxSize()
+            .fillMaxWidth()
             .clip(SheetTopShape)
             .background(colors.canvas)
     ) {
@@ -73,202 +86,427 @@ fun SettingsScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { viewModel.setSheet(SheetState.None) }) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                Icon(Icons.Default.ArrowBack, contentDescription = "Close settings", tint = colors.textPrimary)
             }
-            WebLogo(modifier = Modifier.size(24.dp), tint = colors.textPrimary, contentDescription = "Cobweb")
-            Spacer(Modifier.width(8.dp))
-            Text("Cobweb Settings", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+            Text(
+                "Settings",
+                style = CobwebText.displayTitle,
+                color = colors.textPrimary,
+                modifier = Modifier.weight(1f)
+            )
+            WebLogo(modifier = Modifier.size(24.dp).padding(end = 8.dp), tint = colors.textMuted, contentDescription = null)
         }
-        Row(
+
+        LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScrollRow()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .height(560.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp)
         ) {
-            listOf("General", "Privacy", "Appearance", "Advanced").forEach { tab ->
-                Text(
-                    tab, fontSize = 13.sp,
-                    color = if (section == tab) colors.textPrimary else colors.textSecondary,
-                    modifier = Modifier
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-                        .background(if (section == tab) colors.surfaceElevated else Color.Transparent)
-                        .combinedClickable { section = tab }
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
-                )
+            item {
+                SettingsSection("General") {
+                    OptionsRow(
+                        title = "New tab backdrop",
+                        options = listOf("Solid" to "solid", "Gradient" to "gradient", "Mural" to "mural"),
+                        selected = prefs.newTabBackdrop,
+                        onSelect = { key -> viewModel.updatePrefs { it.copy(newTabBackdrop = key) } }
+                    )
+                    DividerRow()
+                    SwitchRow(
+                        title = "Pull to refresh",
+                        subtitle = "Only at the very top of a page",
+                        checked = prefs.pullToRefresh
+                    ) { enabled -> viewModel.updatePrefs { it.copy(pullToRefresh = enabled) } }
+                    DividerRow()
+                    SwitchRow(
+                        title = "Auto picture-in-picture",
+                        subtitle = "When leaving a tab or app with video playing",
+                        checked = prefs.autoPip
+                    ) { enabled -> viewModel.updatePrefs { it.copy(autoPip = enabled) } }
+                }
             }
-        }
-        HorizontalDivider(color = colors.hairline)
 
-        LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-            when (section) {
-                "General" -> {
-                    item {
-                        SectionTitle("Browsing")
-                        OptionsRow("Default Search Engine", SearchEngines.entries.map { it.first }.toTypedArray(),
-                            SearchEngines.entries.firstOrNull { it.second == prefs.searchEngine }?.first ?: "DuckDuckGo") { chosen ->
-                            val key = SearchEngines.entries.first { it.first == chosen }.second
-                            viewModel.updatePrefs { it.copy(searchEngine = key) }
+            item {
+                SettingsSection("Search") {
+                    OptionsRow(
+                        title = "Search engine",
+                        options = SearchEngines.entries.map { it.first to it.second },
+                        selected = prefs.searchEngine,
+                        onSelect = { key -> viewModel.updatePrefs { it.copy(searchEngine = key) } }
+                    )
+                    if (prefs.searchEngine == SearchEngines.CUSTOM) {
+                        DividerRow()
+                        TextFieldRow(
+                            value = prefs.customSearchTemplate,
+                            placeholder = "https://example.com/search?q=%s",
+                            label = "Custom search URL (use %s for the query)",
+                            onValueChange = { value -> viewModel.updatePrefs { it.copy(customSearchTemplate = value) } }
+                        )
+                    }
+                    DividerRow()
+                    SwitchRow(
+                        title = "Search suggestions",
+                        subtitle = "Off by default · never sent from Private tabs",
+                        checked = prefs.suggestionsEnabled
+                    ) { enabled -> viewModel.updatePrefs { it.copy(suggestionsEnabled = enabled) } }
+                    DividerRow()
+                    InfoRow(
+                        title = "Address bar commands",
+                        subtitle = "/private · /reader · /hide · /history · /bookmarks · /downloads · /settings · /clear"
+                    )
+                }
+            }
+
+            item {
+                SettingsSection("Privacy & Shield") {
+                    SwitchRow(
+                        title = "Shield (ads & trackers)",
+                        subtitle = "On by default · configurable per site",
+                        checked = prefs.shieldDefault
+                    ) { enabled -> viewModel.updatePrefs { it.copy(shieldDefault = enabled) } }
+                    DividerRow()
+                    SwitchRow(
+                        title = "Block third-party cookies",
+                        subtitle = "Cookies for unrelated domains are blocked",
+                        checked = prefs.blockThirdPartyCookies
+                    ) { enabled -> viewModel.updatePrefs { it.copy(blockThirdPartyCookies = enabled) } }
+                    DividerRow()
+                    ActionRow(
+                        title = "Update Shield filter list",
+                        subtitle = when {
+                            prefs.shieldLastUpdated > 0L ->
+                                "Last updated ${formatDate(prefs.shieldLastUpdated)} · HTTPS"
+                            else -> "Uses bundled list until updated · HTTPS"
                         }
-                        if (prefs.searchEngine == SearchEngines.CUSTOM) {
-                            androidx.compose.material3.OutlinedTextField(
-                                value = prefs.customSearchTemplate,
-                                onValueChange = { value -> viewModel.updatePrefs { it.copy(customSearchTemplate = value) } },
-                                label = { Text("Custom search URL (use %s for query)", fontSize = 12.sp) },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                    ) { viewModel.updateShieldFilters() }
+                    DividerRow()
+                    TextFieldRow(
+                        value = prefs.shieldFilterUrl,
+                        placeholder = "https://…/blocklist.txt",
+                        label = "Filter list URL (HTTPS only)",
+                        onValueChange = { value -> viewModel.updatePrefs { it.copy(shieldFilterUrl = value) } }
+                    )
+                    DividerRow()
+                    SwitchRow(
+                        title = "Private tab screenshot protection",
+                        subtitle = "Hide recents preview while a private tab is active",
+                        checked = prefs.privateScreenshotProtection
+                    ) { enabled -> viewModel.updatePrefs { it.copy(privateScreenshotProtection = enabled) } }
+                    DividerRow()
+                    InfoRow(
+                        title = "Private browsing",
+                        subtitle = "Memory-only tabs · never saved to history, favicons, thumbnails or backups"
+                    )
+                    DividerRow()
+                    ActionRow(title = "Clear browsing history", destructive = true) { viewModel.clearHistory() }
+                    DividerRow()
+                    ActionRow(title = "Clear private session data", destructive = true) { viewModel.clearPrivateData() }
+                }
+            }
+
+            item {
+                SettingsSection("Tabs") {
+                    OptionsRow(
+                        title = "Sleeping tab timeout",
+                        options = listOf("5 min" to "5", "15 min" to "15", "30 min" to "30", "60 min" to "60", "Never" to "0"),
+                        selected = prefs.sleepingTimeoutMinutes.toString(),
+                        onSelect = { key -> viewModel.updatePrefs { it.copy(sleepingTimeoutMinutes = key.toIntOrNull() ?: 30) } }
+                    )
+                    DividerRow()
+                    OptionsRow(
+                        title = "Archive idle tabs after",
+                        options = listOf("Never" to "0", "1 day" to "1", "7 days" to "7", "30 days" to "30"),
+                        selected = prefs.autoCloseDays.toString(),
+                        onSelect = { key -> viewModel.updatePrefs { it.copy(autoCloseDays = key.toIntOrNull() ?: 7) } }
+                    )
+                    DividerRow()
+                    InfoRow(
+                        title = "Archived Tabs",
+                        subtitle = "Kept in History for 30 days instead of being closed"
+                    )
+                    DividerRow()
+                    OptionsRow(
+                        title = "Tab switcher style",
+                        options = listOf("Grid" to "grid", "Compact List" to "list"),
+                        selected = prefs.tabViewMode,
+                        onSelect = { key -> viewModel.updatePrefs { it.copy(tabViewMode = key) } }
+                    )
+                    DividerRow()
+                    ActionRow(title = "Manage Spaces") { viewModel.setSheet(SheetState.Spaces) }
+                }
+            }
+
+            item {
+                SettingsSection("Appearance") {
+                    OptionsRow(
+                        title = "Theme",
+                        options = listOf("System" to "system", "Light" to "light", "Dark" to "dark"),
+                        selected = prefs.themeMode,
+                        onSelect = { key -> viewModel.updatePrefs { it.copy(themeMode = key) } }
+                    )
+                    DividerRow()
+                    SwitchRow(
+                        title = "Darken light pages",
+                        subtitle = "Algorithmic darkening in dark mode",
+                        checked = prefs.darkenPages
+                    ) { enabled -> viewModel.updatePrefs { it.copy(darkenPages = enabled) } }
+                    DividerRow()
+                    InfoRow(
+                        title = "HTTPS-first",
+                        subtitle = "Always on · HTTP pages ask before leaving Cobweb"
+                    )
+                }
+            }
+
+            item {
+                SettingsSection("Data & Backup") {
+                    ActionRow(
+                        title = "Export backup",
+                        subtitle = "Versioned JSON with spaces, tabs, bookmarks, site settings, rules and preferences"
+                    ) { onExport() }
+                    DividerRow()
+                    ActionRow(title = "Import backup", subtitle = "Never includes private tabs or history") { onImport() }
+                    DividerRow()
+                    ActionRow(
+                        title = "Folder sync",
+                        subtitle = "Sync backup JSON to a chosen folder · ${LocalBackupManager.syncFolderLabel(prefs.syncFolderUri)}"
+                    ) { onPickSyncFolder() }
+                    DividerRow()
+                    ActionRow(
+                        title = "Sync now",
+                        subtitle = if (prefs.lastSyncAt > 0L) "Last synced ${formatDate(prefs.lastSyncAt)}" else "Not synced yet"
+                    ) { viewModel.syncToFolder(showToast = true) }
+                    DividerRow()
+                    ActionRow(title = "Restore from folder", subtitle = "Import cobweb-backup.json from the sync folder") {
+                        viewModel.restoreFromSyncFolder()
+                    }
+                }
+            }
+
+            item {
+                SettingsSection("About") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 64.dp)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        WebLogo(modifier = Modifier.size(36.dp), tint = colors.textPrimary, contentDescription = "Cobweb")
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Cobweb 🕸️", style = CobwebText.pageTitle, color = colors.textPrimary)
+                            Text(
+                                "Version ${BuildConfig.VERSION_NAME} · Native Android WebView",
+                                style = CobwebText.rowSubtitle,
+                                color = colors.textSecondary
                             )
                         }
-                        SwitchRow("Search Suggestions", "Off by default · private queries are never sent",
-                            prefs.suggestionsEnabled) { viewModel.updatePrefs { p -> p.copy(suggestionsEnabled = it) } }
-                        SwitchRow("HTTPS-First", "Upgrade typed addresses to HTTPS",
-                            prefs.httpsFirst) { viewModel.updatePrefs { p -> p.copy(httpsFirst = it) } }
-                        OptionsRow("Sleeping Tab Timeout", arrayOf("5 min", "15 min", "30 min", "60 min", "Never"),
-                            when (prefs.sleepingTimeoutMinutes) { 5 -> "5 min"; 15 -> "15 min"; 60 -> "60 min"; 0 -> "Never"; else -> "30 min" }) { chosen ->
-                            val minutes = when (chosen) { "5 min" -> 5; "15 min" -> 15; "60 min" -> 60; "Never" -> 0; else -> 30 }
-                            viewModel.updatePrefs { it.copy(sleepingTimeoutMinutes = minutes) }
-                        }
-                        OptionsRow("Auto-Close Inactive Tabs", arrayOf("Never", "1 day", "7 days", "30 days"),
-                            when (prefs.autoCloseDays) { 1 -> "1 day"; 7 -> "7 days"; 30 -> "30 days"; else -> "Never" }) { chosen ->
-                            val days = when (chosen) { "1 day" -> 1; "7 days" -> 7; "30 days" -> 30; else -> 0 }
-                            viewModel.updatePrefs { it.copy(autoCloseDays = days) }
-                        }
                     }
-                }
-                "Privacy" -> {
-                    item {
-                        SectionTitle("Privacy & Shield")
-                        SwitchRow("Shield (Ads & Trackers)", "On by default, configurable per site",
-                            prefs.shieldDefault) { viewModel.updatePrefs { p -> p.copy(shieldDefault = it) } }
-                        SwitchRow("Private Tab Screenshot Protection", "Hide recents preview when a private tab is active",
-                            prefs.privateScreenshotProtection) { viewModel.updatePrefs { p -> p.copy(privateScreenshotProtection = it) } }
-                        Text(
-                            "WebView private profile (MULTI_PROFILE): ${if (viewModel.supportsMultiProfile()) "supported" else "unavailable — best-effort isolation"}",
-                            fontSize = 12.sp, color = colors.textSecondary, modifier = Modifier.padding(vertical = 12.dp)
-                        )
-                        ActionRow("Clear Browsing History") { viewModel.clearHistory() }
-                        ActionRow("Clear Private Session Data") { viewModel.clearPrivateData() }
-                    }
-                }
-                "Appearance" -> {
-                    item {
-                        SectionTitle("Appearance")
-                        OptionsRow("Theme", arrayOf("System", "Light", "Dark"),
-                            prefs.themeMode.replaceFirstChar { it.uppercase() }) { chosen ->
-                            viewModel.updatePrefs { it.copy(themeMode = chosen.lowercase()) }
-                        }
-                        SwitchRow("Darken Light Pages", "Algorithmic darkening in dark mode",
-                            prefs.darkenPages) { viewModel.updatePrefs { p -> p.copy(darkenPages = it) } }
-                        OptionsRow("Tab Switcher Style", arrayOf("Grid", "Large Cards"),
-                            if (prefs.tabViewMode == "grid") "Grid" else "Large Cards") { chosen ->
-                            viewModel.updatePrefs { it.copy(tabViewMode = if (chosen == "Grid") "grid" else "cards") }
-                        }
-                        OptionsRow("New Tab Backdrop", arrayOf("Solid", "Gradient"),
-                            prefs.newTabBackdrop.replaceFirstChar { it.uppercase() }) { chosen ->
-                            viewModel.updatePrefs { it.copy(newTabBackdrop = chosen.lowercase()) }
-                        }
-                    }
-                }
-                "Advanced" -> {
-                    item {
-                        SectionTitle("Spaces & Data")
-                        ActionRow("Manage Spaces") { viewModel.setSheet(SheetState.Spaces) }
-                        ActionRow("Export Local Backup (JSON)", onExport)
-                        ActionRow("Import Local Backup (JSON)", onImport)
-                        Spacer(Modifier.height(24.dp))
-                        HorizontalDivider(color = colors.hairline)
-                        Spacer(Modifier.height(16.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            WebLogo(modifier = Modifier.size(44.dp), tint = colors.textPrimary, contentDescription = "Cobweb")
-                            Spacer(Modifier.width(12.dp))
-                            Column {
-                                Text("Cobweb 🕸️", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
-                                Text("Version 1.0.0 · Native Android WebView", fontSize = 12.sp, color = colors.textSecondary)
-                            }
-                        }
-                        Text(
-                            "No analytics, no telemetry, no accounts. Data stays on this device. " +
-                                "Includes Readability.js (Apache 2.0) and ideas adapted from Search (MIT).",
-                            fontSize = 12.sp, color = colors.textSecondary, modifier = Modifier.padding(vertical = 12.dp)
-                        )
-                    }
+                    DividerRow()
+                    InfoRow(
+                        title = "Local-first by design",
+                        subtitle = "No analytics, no telemetry, no accounts. Data stays on this device unless you export it."
+                    )
+                    DividerRow()
+                    InfoRow(
+                        title = "Open source",
+                        subtitle = "MIT License · Includes Readability.js (Apache 2.0) and ideas adapted from Search (MIT)."
+                    )
                 }
             }
         }
     }
 }
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable
-private fun Modifier.horizontalScrollRow(): Modifier = this.then(
-    horizontalScroll(rememberScrollState())
-)
+private fun formatDate(millis: Long): String =
+    SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(millis))
 
 @Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text.uppercase(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-        color = cobwebPalette.textSecondary,
-        modifier = Modifier.padding(top = 16.dp, bottom = 6.dp)
+private fun SettingsSection(title: String, content: @Composable () -> Unit) {
+    val colors = cobwebPalette
+    Column(Modifier.fillMaxWidth().padding(top = 20.dp)) {
+        Text(
+            text = title.uppercase(),
+            style = CobwebText.sectionLabel,
+            color = colors.textSecondary,
+            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(CardShape)
+                .background(colors.surface)
+                .border(1.dp, colors.hairline, CardShape)
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun DividerRow() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp)
+            .height(1.dp)
+            .background(cobwebPalette.hairline)
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun RowShell(title: String, subtitle: String? = null, trailing: @Composable () -> Unit, onClick: () -> Unit = {}) {
+private fun RowShell(
+    title: String,
+    subtitle: String? = null,
+    destructive: Boolean = false,
+    trailing: @Composable () -> Unit,
+    onClick: (() -> Unit)? = null
+) {
     val colors = cobwebPalette
+    val base = Modifier
+        .fillMaxWidth()
+        .heightIn(min = 56.dp)
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(if (subtitle == null) 56.dp else 68.dp)
-            .combinedClickable(onClick = onClick),
+        modifier = (if (onClick != null) base.combinedClickable(onClick = onClick) else base)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 15.sp, color = colors.textPrimary)
-            if (subtitle != null) Text(subtitle, fontSize = 12.sp, color = colors.textSecondary)
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+                title,
+                style = CobwebText.rowTitle,
+                color = if (destructive) colors.danger else colors.textPrimary
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(subtitle, style = CobwebText.rowSubtitle, color = colors.textSecondary)
+            }
         }
         trailing()
     }
-    HorizontalDivider(color = colors.hairline, thickness = 0.5.dp)
 }
 
 @Composable
-private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    RowShell(title, subtitle, { Switch(checked = checked, onCheckedChange = onChange) }, { onChange(!checked) })
+private fun SwitchRow(title: String, subtitle: String? = null, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    RowShell(title, subtitle, trailing = {
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }, onClick = { onCheckedChange(!checked) })
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ActionRow(title: String, onClick: () -> Unit) {
+private fun ActionRow(title: String, subtitle: String? = null, destructive: Boolean = false, onClick: () -> Unit) {
     val colors = cobwebPalette
-    RowShell(title, null, {
-        Text("›", fontSize = 20.sp, color = colors.textSecondary)
-    }, onClick)
+    RowShell(title, subtitle, destructive = destructive, trailing = {
+        Text("›", fontSize = 20.sp, color = colors.textMuted)
+    }, onClick = onClick)
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun OptionsRow(title: String, options: Array<String>, selected: String, onSelect: (String) -> Unit) {
+private fun InfoRow(title: String, subtitle: String) {
+    RowShell(title, subtitle, trailing = {})
+}
+
+@Composable
+private fun OptionsRow(
+    title: String,
+    options: List<Pair<String, String>>,
+    selected: String,
+    onSelect: (String) -> Unit
+) {
     var expanded by remember { mutableStateOf(false) }
     val colors = cobwebPalette
+    val selectedLabel = options.firstOrNull { it.second == selected }?.first ?: options.firstOrNull()?.first ?: selected
     Column {
-        RowShell(title, null, {
-            Text(selected, fontSize = 13.sp, color = colors.textSecondary)
-        }) { expanded = !expanded }
-        if (expanded) {
-            options.forEach { option ->
+        RowShell(title, trailing = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    option,
-                    fontSize = 14.sp,
-                    color = if (option == selected) SpaceAccents.color(SpaceAccents.OCEAN) else colors.textPrimary,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(colors.surfaceElevated)
-                        .combinedClickable { onSelect(option); expanded = false }
-                        .padding(horizontal = 24.dp, vertical = 12.dp)
+                    selectedLabel,
+                    style = CobwebText.rowSubtitle,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.width(96.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End
                 )
+                Spacer(Modifier.width(6.dp))
+                Text(if (expanded) "⌃" else "⌄", fontSize = 14.sp, color = colors.textMuted)
             }
+        }, onClick = { expanded = !expanded })
+        if (expanded) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
+                    .clip(ChipShape)
+                    .background(colors.surfaceElevated)
+                    .padding(4.dp)
+            ) {
+                options.forEach { (label, key) ->
+                    val isSelected = key == selected
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (isSelected) colors.surface else colors.surfaceElevated)
+                            .combinedClickable {
+                                onSelect(key)
+                                expanded = false
+                            }
+                            .padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Text(
+                            label,
+                            style = CobwebText.rowTitle,
+                            color = if (isSelected) colors.textPrimary else colors.textSecondary,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TextFieldRow(
+    value: String,
+    placeholder: String,
+    label: String,
+    onValueChange: (String) -> Unit
+) {
+    val colors = cobwebPalette
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+    ) {
+        Text(label, style = CobwebText.rowSubtitle, color = colors.textSecondary)
+        Spacer(Modifier.height(6.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clip(ChipShape)
+                .background(colors.surfaceElevated)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = TextStyle(fontSize = 13.sp, color = colors.textPrimary),
+                cursorBrush = SolidColor(colors.accent),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                modifier = Modifier.fillMaxWidth(),
+                decorationBox = { inner ->
+                    if (value.isEmpty()) Text(placeholder, fontSize = 13.sp, color = colors.textMuted)
+                    inner()
+                }
+            )
         }
     }
 }

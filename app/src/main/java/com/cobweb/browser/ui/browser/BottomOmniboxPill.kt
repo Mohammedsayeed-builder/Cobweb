@@ -1,14 +1,14 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.cobweb.browser.ui.browser
 
-import com.cobweb.browser.data.model.activeTab
-import com.cobweb.browser.ui.theme.cobwebPalette
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,32 +18,37 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,25 +57,32 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cobweb.browser.BrowserViewModel
+import com.cobweb.browser.data.model.OmniboxSuggestion
+import com.cobweb.browser.data.model.SheetState
 import com.cobweb.browser.data.model.UiState
+import com.cobweb.browser.data.model.activeTab
+import com.cobweb.browser.search.UrlClassifier
+import com.cobweb.browser.ui.theme.CobwebText
 import com.cobweb.browser.ui.theme.PillShape
 import com.cobweb.browser.ui.theme.SpaceAccents
-import com.cobweb.browser.ui.theme.tintAccent
+import com.cobweb.browser.ui.theme.cobwebPalette
+import com.cobweb.browser.ui.theme.frosted
+import kotlin.math.abs
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun BottomOmniboxPill(
     state: UiState,
@@ -79,18 +91,14 @@ fun BottomOmniboxPill(
     modifier: Modifier = Modifier
 ) {
     val colors = cobwebPalette
-    val haptic = LocalHapticFeedback.current
-    val activeSpace = state.spaces.firstOrNull { it.id == state.activeSpaceId }
-    val accent = activeSpace?.colorHex ?: SpaceAccents.SLATE
-    val isPrivate = state.activeTab()?.isPrivate == true
+    val activeTab = state.activeTab()
+    val isPrivate = activeTab?.isPrivate == true
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val tabCount = state.tabs.count { !it.isPrivate || isPrivate }
 
     if (state.omniboxExpanded) {
         OmniboxEditing(
             state = state,
             viewModel = viewModel,
-            accent = accent,
             isPrivate = isPrivate,
             modifier = modifier
                 .fillMaxWidth()
@@ -99,124 +107,198 @@ fun BottomOmniboxPill(
         return
     }
 
+    val haptic = LocalHapticFeedback.current
+    val space = state.spaces.firstOrNull { it.id == state.activeSpaceId }
+    val accentHex = if (isPrivate) null else space?.colorHex ?: SpaceAccents.GRAPHITE
+    val statusAccent = if (isPrivate) colors.privateAccent else SpaceAccents.color(accentHex ?: SpaceAccents.GRAPHITE)
+    val tabCount = state.tabs.count { tab ->
+        if (isPrivate) tab.isPrivate else !tab.isPrivate && tab.spaceId == state.activeSpaceId
+    }
+    val hasSiteActivity = state.shieldBlockedCount > 0 || state.hiddenElements.isNotEmpty()
+    val collapsed = state.pillCollapsed
+    val pillHeight by animateDpAsState(
+        targetValue = if (collapsed) 42.dp else 52.dp,
+        animationSpec = tween(150),
+        label = "pillHeight"
+    )
+
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp)
-            .padding(bottom = 10.dp + navInset)
+            .padding(bottom = 8.dp + navInset)
     ) {
-        AnimatedVisibility(visible = state.isLoadingPage) {
-            LinearProgressHairline(state.progress, if (isPrivate) colors.privateAccent else SpaceAccents.color(accent))
-        }
         var dragX by remember { mutableFloatStateOf(0f) }
-        Row(
+        var dragY by remember { mutableFloatStateOf(0f) }
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (state.pillCollapsed) 40.dp else 56.dp)
+                .height(pillHeight)
                 .clip(PillShape)
-                .background(if (isPrivate) colors.privateBg else colors.surface)
+                .background(frosted(if (isPrivate) colors.privateBg else colors.surface))
                 .border(
                     width = if (isPrivate) 1.5.dp else 1.dp,
-                    color = if (isPrivate) colors.privateAccent else colors.hairline,
+                    color = if (isPrivate) colors.privateAccent.copy(alpha = 0.7f) else colors.hairline,
                     shape = PillShape
                 )
                 .pointerInput(Unit) {
-                    detectHorizontalDragGestures(
-                        onDragStart = { dragX = 0f },
-                        onHorizontalDrag = { _, delta -> dragX += delta },
+                    detectDragGestures(
+                        onDragStart = { dragX = 0f; dragY = 0f },
+                        onDrag = { change, amount ->
+                            change.consume()
+                            dragX += amount.x
+                            dragY += amount.y
+                        },
                         onDragEnd = {
-                            if (kotlin.math.abs(dragX) > 60f) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                viewModel.onPillSwipe(if (dragX > 0) -1 else 1)
+                            when {
+                                dragY < -56f && abs(dragY) > abs(dragX) -> {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    viewModel.setSheet(SheetState.TabSwitcher)
+                                }
+                                dragX > 60f -> {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    viewModel.onPillSwipe(-1)
+                                }
+                                dragX < -60f -> {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    viewModel.onPillSwipe(1)
+                                }
                             }
                             dragX = 0f
+                            dragY = 0f
                         }
                     )
-                },
-            verticalAlignment = Alignment.CenterVertically
+                }
         ) {
-            Spacer(Modifier.width(6.dp))
-            // Shield / secure lock opens Site Card.
-            IconButton(
-                onClick = { viewModel.setSheet(com.cobweb.browser.data.model.SheetState.SiteCard) },
-                modifier = Modifier.size(48.dp)
-            ) {
-                Icon(
-                    imageVector = if (state.siteSettings.shieldEnabled) Icons.Default.Shield else Icons.Default.Public,
-                    contentDescription = if (state.secure) "Secure connection and site controls" else "Not secure connection",
-                    tint = if (state.secure) colors.textPrimary else colors.danger
-                )
+            // Progress hairline tucked along the top inner edge of the pill.
+            if (state.isLoadingPage) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .background(colors.hairline.copy(alpha = 0.6f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth((state.progress.coerceIn(4, 100) / 100f))
+                            .height(2.dp)
+                            .background(statusAccent)
+                    )
+                }
             }
 
             Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .combinedClickable(
-                        onClick = { viewModel.setOmniboxExpanded(true) },
-                        onLongClick = { viewModel.addBookmark() }
-                    )
-                    .padding(horizontal = 4.dp),
+                modifier = Modifier.fillMaxWidth().height(pillHeight),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // Site status / Shield button
                 Box(
                     modifier = Modifier
-                        .size(7.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(if (isPrivate) colors.privateAccent else SpaceAccents.color(accent))
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = if (isPrivate) "Private · ${state.addressText}" else state.addressText.ifBlank { activeSpace?.name ?: "Search or enter address" },
-                    style = TextStyle(fontSize = 15.sp, color = if (state.addressText.isBlank()) colors.textSecondary else colors.textPrimary),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                if (!state.secure && state.addressText.isNotBlank()) {
-                    Spacer(Modifier.width(4.dp))
-                    Icon(Icons.Default.Lock, contentDescription = "Not secure", tint = colors.danger, modifier = Modifier.size(14.dp))
-                }
-            }
-
-            // Tab count badge -> Tab Switcher.
-            IconButton(
-                onClick = { viewModel.setSheet(com.cobweb.browser.data.model.SheetState.TabSwitcher) },
-                modifier = Modifier.size(48.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(30.dp, 26.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (isPrivate) colors.privateBg else colors.surfaceElevated)
-                        .border(1.dp, colors.hairline, RoundedCornerShape(8.dp)),
+                        .size(48.dp)
+                        .combinedClickable(onClick = { viewModel.setSheet(SheetState.SiteCard) }),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(tabCount.toString(), fontSize = 13.sp, color = colors.textPrimary)
+                    Box(contentAlignment = Alignment.BottomEnd) {
+                        Icon(
+                            imageVector = if (state.secure) Icons.Default.Shield else Icons.Default.Public,
+                            contentDescription = when {
+                                !state.secure -> "Not secure · site controls"
+                                hasSiteActivity -> "Site controls · ${state.shieldBlockedCount} blocked"
+                                else -> "Site controls"
+                            },
+                            tint = if (!state.secure) colors.danger else colors.textSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        if (hasSiteActivity) {
+                            Box(
+                                modifier = Modifier
+                                    .size(5.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isPrivate) colors.privateAccent else colors.success)
+                            )
+                        }
+                    }
+                }
+
+                // Centered domain-only label
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(pillHeight)
+                        .combinedClickable(
+                            onClick = { viewModel.setOmniboxExpanded(true) },
+                            onLongClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                viewModel.addBookmark()
+                            }
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    if (isPrivate) {
+                        Icon(
+                            imageVector = Icons.Outlined.VisibilityOff,
+                            contentDescription = "Private tab",
+                            tint = colors.privateAccent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    val domain = UrlClassifier.displayDomain(activeTab?.url.orEmpty()).ifBlank { state.addressText }
+                    val idleLabel = when {
+                        activeTab == null || activeTab.url == BrowserViewModel.NEW_TAB_URL ->
+                            space?.name?.let { "$it · Search or enter address" } ?: "Search or enter address"
+                        else -> domain
+                    }
+                    Text(
+                        text = idleLabel,
+                        style = CobwebText.omniboxDomain,
+                        color = if (activeTab == null || activeTab.url == BrowserViewModel.NEW_TAB_URL) colors.textMuted else colors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
+                }
+
+                // Tab switcher rounded-square count badge
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .combinedClickable(onClick = { viewModel.setSheet(SheetState.TabSwitcher) }),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .border(1.5.dp, if (isPrivate) colors.privateAccent else colors.textPrimary, RoundedCornerShape(7.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (tabCount > 99) "∞" else tabCount.coerceAtLeast(1).toString(),
+                            style = CobwebText.badgeCount,
+                            color = if (isPrivate) colors.privateAccent else colors.textPrimary
+                        )
+                    }
+                }
+
+                // Overflow menu
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .combinedClickable(onClick = onMore),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = "Menu",
+                        tint = colors.textPrimary,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
             }
-            IconButton(onClick = onMore, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Default.MoreVert, contentDescription = "Menu", tint = colors.textPrimary)
-            }
-            Spacer(Modifier.width(2.dp))
         }
-    }
-}
-
-@Composable
-private fun LinearProgressHairline(progress: Int, color: Color) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 4.dp)
-            .height(2.dp)
-            .background(cobwebPalette.surfaceElevated)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(fraction = (progress.coerceIn(0, 100) / 100f).coerceAtLeast(0.04f))
-                .height(2.dp)
-                .background(color)
-        )
     }
 }
 
@@ -225,7 +307,6 @@ private fun LinearProgressHairline(progress: Int, color: Color) {
 private fun OmniboxEditing(
     state: UiState,
     viewModel: BrowserViewModel,
-    accent: String,
     isPrivate: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -233,68 +314,66 @@ private fun OmniboxEditing(
     val focusRequester = remember { FocusRequester() }
     val clipboard = LocalClipboardManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    androidx.compose.runtime.LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    var showAllCommands by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
 
-    val suggestions = (state.historyMatches.map { it.url to it.title } +
-        state.suggestions.map { it to "Search suggestion" })
-        .distinctBy { it.first }.take(8)
+    val local = state.localSuggestions
+    val remote = state.suggestions.filter { candidate -> local.none { it.value == candidate } }
 
     Column(
         modifier = modifier
-            .background(if (isPrivate) colors.privateBg else colors.canvas)
+            .background(colors.canvas.copy(alpha = 0.96f))
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
-        if (suggestions.isNotEmpty()) {
+        if (local.isNotEmpty() || remote.isNotEmpty()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                    .heightIn(max = 340.dp)
+                    .clip(RoundedCornerShape(16.dp))
                     .background(colors.surface)
+                    .border(1.dp, colors.hairline, RoundedCornerShape(16.dp))
             ) {
-                suggestions.reversed().forEach { (value, label) ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .padding(horizontal = 16.dp)
-                            .combinedClickable(onClick = {
-                                viewModel.onAddressChanged(value)
-                                viewModel.submitInput(value, private = isPrivate)
-                                keyboard?.hide()
-                            }),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            if (value.contains(" ") || value.startsWith("?")) Icons.Default.Search else Icons.Default.Public,
-                            contentDescription = null,
-                            tint = colors.textSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(value, maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.textPrimary, fontSize = 15.sp)
-                            if (label.isNotBlank() && label != value) {
-                                Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.textSecondary, fontSize = 12.sp)
-                            }
+                LazyColumn {
+                    itemsIndexed(local, key = { _, item -> "local-${item.kind}-${item.value}" }) { index, item ->
+                        SuggestionRow(item, isPrivate, colors, onClick = {
+                            viewModel.onAddressChanged(item.value)
+                            viewModel.submitInput(item.value, private = isPrivate)
+                            keyboard?.hide()
+                        })
+                        if (index < local.lastIndex || remote.isNotEmpty()) {
+                            HorizontalDivider(color = colors.hairline, thickness = 0.5.dp)
                         }
                     }
-                    HorizontalDivider(color = colors.hairline, thickness = 0.5.dp)
+                    itemsIndexed(remote, key = { _, value -> "remote-$value" }) { index, value ->
+                        val item = OmniboxSuggestion(value = value, label = "Search suggestion", kind = "remote")
+                        SuggestionRow(item, isPrivate, colors, onClick = {
+                            viewModel.onAddressChanged(value)
+                            viewModel.submitInput(value, private = isPrivate)
+                            keyboard?.hide()
+                        })
+                        if (index < remote.lastIndex) HorizontalDivider(color = colors.hairline, thickness = 0.5.dp)
+                    }
                 }
             }
+            Spacer(Modifier.height(8.dp))
         }
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp)
+                .height(52.dp)
                 .clip(PillShape)
-                .background(if (isPrivate) colors.privateBg else colors.surfaceElevated)
-                .border(1.dp, if (isPrivate) colors.privateAccent else colors.hairline, PillShape)
-                .padding(horizontal = 6.dp),
+                .background(if (isPrivate) colors.privateBg else colors.surface)
+                .border(1.dp, if (isPrivate) colors.privateAccent.copy(alpha = 0.7f) else colors.hairline, PillShape)
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = { viewModel.setOmniboxExpanded(false); keyboard?.hide() }, modifier = Modifier.size(44.dp)) {
-                Icon(Icons.Default.Close, contentDescription = "Close address bar")
+            IconButton(
+                onClick = { viewModel.setOmniboxExpanded(false); keyboard?.hide() },
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(Icons.Default.Close, contentDescription = "Close address bar", tint = colors.textSecondary)
             }
             BasicTextField(
                 value = state.addressText,
@@ -302,8 +381,9 @@ private fun OmniboxEditing(
                 modifier = Modifier
                     .weight(1f)
                     .focusRequester(focusRequester)
-                    .padding(horizontal = 6.dp),
+                    .padding(horizontal = 4.dp),
                 singleLine = true,
+                cursorBrush = SolidColor(if (isPrivate) colors.privateAccent else colors.accent),
                 textStyle = TextStyle(fontSize = 15.sp, color = colors.textPrimary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go, keyboardType = KeyboardType.Uri),
                 keyboardActions = KeyboardActions(onGo = {
@@ -312,35 +392,102 @@ private fun OmniboxEditing(
                 }),
                 decorationBox = { inner ->
                     if (state.addressText.isEmpty()) {
-                        Text("Search or enter address", color = colors.textSecondary, fontSize = 15.sp)
+                        Text(
+                            if (isPrivate) "Search privately or enter address" else "Search or enter address",
+                            style = CobwebText.omniboxDomain,
+                            color = colors.textMuted
+                        )
                     }
                     inner()
                 }
             )
-            IconButton(onClick = {
-                clipboard.getText()?.let { viewModel.onAddressChanged(it.text) }
-            }, modifier = Modifier.size(44.dp)) {
-                Text("Paste", fontSize = 13.sp, color = SpaceAccents.color(accent))
-            }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 10.dp)
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            listOf(".com", ".org", "/", "https://", "?).").forEach { token ->
+            if (state.addressText.isEmpty()) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(tintAccent(accent, 0.10f, colors.surface))
-                        .combinedClickable(onClick = { viewModel.onAddressChanged(state.addressText + token) })
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .size(48.dp)
+                        .combinedClickable(onClick = {
+                            clipboard.getText()?.let { viewModel.onAddressChanged(it.text) }
+                        }),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(token, fontSize = 13.sp, color = colors.textPrimary)
+                    Text("Paste", fontSize = 13.sp, color = if (isPrivate) colors.privateAccent else colors.accent)
                 }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .combinedClickable(onClick = { viewModel.onAddressChanged("") }),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Close, contentDescription = "Clear address", tint = colors.textMuted, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+        if (local.any { it.kind == "command" } || showAllCommands) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "/ commands · ${com.cobweb.browser.search.OmniboxCommands.shortcutHint()} searches",
+                style = CobwebText.rowSubtitle,
+                color = colors.textMuted,
+                modifier = Modifier.padding(horizontal = 8.dp)
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SuggestionRow(
+    item: OmniboxSuggestion,
+    isPrivate: Boolean,
+    colors: com.cobweb.browser.ui.theme.CobwebColors,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .combinedClickable(onClick = onClick)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val icon = when (item.kind) {
+            "bookmark" -> Icons.Default.BookmarkBorder
+            "history" -> Icons.Default.History
+            "command" -> Icons.Default.Search
+            "tab" -> Icons.Default.Public
+            else -> Icons.Default.Search
+        }
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (item.kind == "command") (if (isPrivate) colors.privateAccent else colors.accent) else colors.textSecondary,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = if (item.kind == "command") item.value else item.label.ifBlank { item.value },
+                style = CobwebText.rowTitle,
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (item.kind != "command") {
+                Text(
+                    text = when (item.kind) {
+                        "tab" -> "Open tab · ${item.value}"
+                        "bookmark" -> "Bookmark · ${item.value}"
+                        "history" -> "History · ${item.value}"
+                        else -> item.value
+                    },
+                    style = CobwebText.rowSubtitle,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            } else {
+                Text(item.label, style = CobwebText.rowSubtitle, color = colors.textSecondary, maxLines = 1)
             }
         }
     }

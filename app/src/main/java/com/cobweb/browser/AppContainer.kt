@@ -1,6 +1,7 @@
 package com.cobweb.browser
 
 import android.content.Context
+import com.cobweb.browser.backup.LocalBackupManager
 import com.cobweb.browser.data.db.CobwebDatabase
 import com.cobweb.browser.data.prefs.PreferencesRepository
 import com.cobweb.browser.engine.BrowserEvents
@@ -23,6 +24,7 @@ class AppContainer(private val context: Context) {
         private set
 
     suspend fun initialize(events: BrowserEvents) {
+        privateSessionManager.purgeOnStartup()
         shieldEngine = ShieldEngine.load(context.applicationContext)
         webViewPool = WebViewPool(
             context.applicationContext,
@@ -31,6 +33,8 @@ class AppContainer(private val context: Context) {
             privateSessionManager
         )
     }
+
+    fun syncFolderLabel(): String = LocalBackupManager.SYNC_FILE_NAME
 
     fun appContext(): Context = context.applicationContext
 }

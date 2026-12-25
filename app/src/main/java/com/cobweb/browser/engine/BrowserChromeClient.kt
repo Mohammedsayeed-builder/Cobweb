@@ -4,13 +4,13 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.net.Uri
 import android.view.View
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
-import android.net.Uri
 import androidx.core.content.ContextCompat
 
 class BrowserChromeClient(
@@ -18,6 +18,7 @@ class BrowserChromeClient(
     private val tabId: String,
     private val events: BrowserEvents
 ) : WebChromeClient() {
+    private var customViewCallback: CustomViewCallback? = null
 
     override fun onProgressChanged(view: WebView?, newProgress: Int) {
         events.onProgress(tabId, newProgress)
@@ -32,10 +33,25 @@ class BrowserChromeClient(
     }
 
     override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+        if (view == null) {
+            onHideCustomView()
+            return
+        }
+        runCatching { customViewCallback?.onCustomViewHidden() }
+        customViewCallback = callback
         events.onFullscreenView(view)
     }
 
     override fun onHideCustomView() {
+        customViewCallback = null
+        events.onFullscreenView(null)
+    }
+
+    /** Asks WebView to leave fullscreen and clears the native overlay. */
+    fun exitFullscreen() {
+        val callback = customViewCallback
+        customViewCallback = null
+        runCatching { callback?.onCustomViewHidden() }
         events.onFullscreenView(null)
     }
 

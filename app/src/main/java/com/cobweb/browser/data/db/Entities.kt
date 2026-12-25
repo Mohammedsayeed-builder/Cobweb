@@ -21,6 +21,7 @@ data class TabEntity(
     @PrimaryKey val id: String,
     val spaceId: String,
     val groupId: String? = null,
+    val folder: String? = null,
     val url: String,
     val title: String,
     val faviconPath: String? = null,
@@ -66,5 +67,26 @@ data class HiddenElementEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val host: String,
     val cssSelector: String,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val enabled: Boolean = true
+)
+
+/** Idle tabs archived instead of closed; retained for 30 days. */
+@Entity(tableName = "archived_tabs", indices = [Index("archivedAt")])
+data class ArchivedTabEntity(
+    @PrimaryKey val id: String,
+    val spaceId: String,
+    val url: String,
+    val title: String,
+    val thumbnailPath: String? = null,
+    val archivedAt: Long = System.currentTimeMillis()
+)
+
+/** Saved-for-offline HTML snapshot stored under filesDir/offline/. */
+@Entity(tableName = "offline_pages")
+data class OfflinePageEntity(
+    @PrimaryKey val id: String,
+    val url: String,
+    val title: String,
+    val savedAt: Long = System.currentTimeMillis()
 )

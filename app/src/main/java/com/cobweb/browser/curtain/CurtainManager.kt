@@ -5,6 +5,7 @@ object CurtainManager {
     private val SAFE_SELECTOR = Regex("^[a-zA-Z0-9_#.\\[\\]=\"^$|>*~:(),\\s\\-]+$")
     private val FORBIDDEN = listOf("</", "<", "{", "}", ";", "\\", "/*", "*/", "url(", "expression(")
     private const val STYLE_ID = "__cobweb_curtain_style"
+    private const val MAX_CUSTOM_CSS = 20_000
 
     /** Returns a validated selector, or null if it is unsafe to inject. */
     fun sanitizeSelector(raw: String): String? {
@@ -17,9 +18,27 @@ object CurtainManager {
         return selector
     }
 
-    fun buildCss(selectors: List<String>): String =
-        selectors.mapNotNull(::sanitizeSelector)
+    /**
+     * Cleans user CSS for the per-site stylesheet. Network-loading constructs
+     * (@import, url()) and script-like constructs are removed.
+     */
+    fun sanitizeCustomCss(raw: String?): String {
+        if (raw.isNullOrBlank()) return ""
+        var css = raw.take(MAX_CUSTOM_CSS)
+        css = css.replace(Regex("(?is)@import\\s+[^;]*;?"), "")
+        css = css.replace(Regex("(?is)url\\s*\\([^)]*\\)"), "none")
+        css = css.replace(Regex("(?is)expression\\s*\\("), "(")
+        css = css.replace(Regex("(?is)javascript\\s*:"), "")
+        css = css.replace(Regex("(?is)</?\\s*(style|script)[^>]*>"), "")
+        return css.trim()
+    }
+
+    fun buildCss(selectors: List<String>, customCss: String? = null): String {
+        val hidden = selectors.mapNotNull(::sanitizeSelector)
             .joinToString("\n") { "$it { display: none !important; }" }
+        val custom = sanitizeCustomCss(customCss)
+        return listOf(hidden, custom).filter { it.isNotBlank() }.joinToString("\n")
+    }
 
     /** Escapes a string for safe embedding inside a JavaScript double-quoted literal. */
     fun escapeJs(text: String): String = buildString {

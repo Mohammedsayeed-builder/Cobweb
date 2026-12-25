@@ -4,8 +4,8 @@ import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.os.Environment
 import android.view.ViewGroup
+import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.webkit.WebSettingsCompat
@@ -20,11 +20,18 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.LinkedHashMap
 
-data class TabRuntime(val tabId: String, val webView: WebView, val client: BrowserWebViewClient)
+data class TabRuntime(
+    val tabId: String,
+    val webView: CobwebWebView,
+    val client: BrowserWebViewClient,
+    val chrome: BrowserChromeClient,
+    val isPrivate: Boolean
+)
 
 /**
  * LRU pool of live WebViews. Only the active tab plus up to 2 warm tabs stay
  * resident; idle tabs are slept (thumbnail + scroll saved, WebView destroyed).
+ * Private tabs never write thumbnails to disk.
  */
 class WebViewPool(
     private val context: Context,
@@ -32,10 +39,17 @@ class WebViewPool(
     private val events: BrowserEvents,
     private val privateSessionManager: PrivateSessionManager
 ) {
+    private val offlineDir: File = File(context.filesDir, "offline").apply { mkdirs() }
+
     private val assetLoader = WebViewAssetLoader.Builder()
         .setDomain("appassets.androidplatform.net")
         .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context))
+        .addPathHandler("/offline/", WebViewAssetLoader.InternalStoragePathHandler(context, offlineDir))
         .build()
+
+    private val bridgeScript: String = runCatching {
+        context.assets.open("js/page_bridge.js").bufferedReader().use { it.readText() }
+    }.getOrDefault("")
 
     private val live = object : LinkedHashMap<String, TabRuntime>(8, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, TabRuntime>?): Boolean = false
@@ -46,68 +60,94 @@ class WebViewPool(
         if (am.isLowRamDevice) 1 else 2
     }.getOrDefault(2)
 
+    var pullToRefreshEnabled: Boolean = true
+
     val liveCount: Int get() = live.size
 
     fun get(tabId: String): TabRuntime? = live[tabId]
 
+    fun liveTabIds(): Set<String> = live.keys.toSet()
+
     fun acquire(
         tab: TabEntity,
         site: SiteSettingsEntity,
-        curtainCss: String,
-        allowHttp: () -> Boolean,
-        darkenPages: Boolean
+        curtainCss: (String) -> String,
+        isShieldEnabled: (String) -> Boolean,
+        allowHttp: (String) -> Boolean,
+        darkenPages: Boolean,
+        blockThirdPartyCookies: Boolean
     ): TabRuntime {
         live[tab.id]?.let { existing ->
-            configureSettings(existing.webView, tab, site, darkenPages)
+            configureSettings(existing.webView, tab, site, darkenPages, blockThirdPartyCookies)
             existing.client.applyCurtain(existing.webView)
             return existing
         }
 
-        val webView = WebView(context.applicationContext)
+        val webView = CobwebWebView(context.applicationContext).apply {
+            onPullRefresh = { if (pullToRefreshEnabled) events.onPullRefresh(tab.id) }
+            installPullToRefresh()
+        }
         // Profile must be set before any page load.
         val isolatedProfile = tab.isPrivate && privateSessionManager.applyPrivateProfile(webView)
-        configureSettings(webView, tab, site, darkenPages)
+        configureSettings(webView, tab, site, darkenPages, blockThirdPartyCookies)
         if (tab.isPrivate && !isolatedProfile) privateSessionManager.configure(webView)
 
         val client = BrowserWebViewClient(
             tabId = tab.id,
             shieldEngine = shieldEngine,
             events = events,
-            isShieldEnabled = { site.shieldEnabled },
-            curtainCss = { curtainCss },
+            isShieldEnabled = isShieldEnabled,
+            curtainCss = curtainCss,
+            bridgeScript = bridgeScript,
             allowHttp = allowHttp,
             initialScrollY = tab.scrollY,
             assetLoader = assetLoader
         )
+        val chrome = BrowserChromeClient(context, tab.id, events)
         webView.webViewClient = client
-        webView.webChromeClient = BrowserChromeClient(context, tab.id, events)
+        webView.webChromeClient = chrome
         webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
             events.onDownload(url, userAgent, contentDisposition, mimeType)
         }
 
         runCatching {
-            WebViewCompat.addWebMessageListener(
-                webView,
-                "cobwebCurtain",
-                setOf("*")
-            ) { _, message, _, _, _ ->
-                runCatching {
-                    val obj = JSONObject(message.data)
-                    if (obj.optString("type") == "cobweb-curtain-candidate") {
-                        val selector = CurtainManager.sanitizeSelector(obj.optString("selector")) ?: return@addWebMessageListener
-                        events.onCurtainCandidate(tab.id, selector, obj.optString("label"))
-                    }
-                }
+            WebViewCompat.addWebMessageListener(webView, "cobwebCurtain", setOf("*")) { _, message, _, _, _ ->
+                handleWebMessage(tab.id, message.data)
             }
         }
 
-        val runtime = TabRuntime(tab.id, webView, client)
+        val runtime = TabRuntime(tab.id, webView, client, chrome, tab.isPrivate)
         live[tab.id] = runtime
         client.applyCurtain(webView)
         return runtime
     }
 
-    private fun configureSettings(webView: WebView, tab: TabEntity, site: SiteSettingsEntity, darkenPages: Boolean) {
+    private fun handleWebMessage(tabId: String, raw: String?) {
+        runCatching {
+            val obj = JSONObject(raw ?: return@runCatching)
+            when (obj.optString("type")) {
+                "cobweb-curtain-candidate" -> {
+                    val selector = CurtainManager.sanitizeSelector(obj.optString("selector")) ?: return@runCatching
+                    events.onCurtainCandidate(tabId, selector, obj.optString("label"))
+                }
+                "cobweb-peek" -> {
+                    val url = obj.optString("url")
+                    if (url.startsWith("http://", true) || url.startsWith("https://", true)) {
+                        events.onPeekLink(tabId, url, obj.optString("label"))
+                    }
+                }
+                "cobweb-media" -> events.onMediaState(tabId, obj.optBoolean("playing"))
+            }
+        }
+    }
+
+    private fun configureSettings(
+        webView: WebView,
+        tab: TabEntity,
+        site: SiteSettingsEntity,
+        darkenPages: Boolean,
+        blockThirdPartyCookies: Boolean
+    ) {
         webView.settings.apply {
             javaScriptEnabled = site.jsEnabled
             allowFileAccess = false
@@ -126,18 +166,31 @@ class WebViewPool(
             builtInZoomControls = false
             displayZoomControls = false
             textZoom = site.zoomPercent.coerceIn(50, 200)
-            javaScriptEnabled = site.jsEnabled
             cacheMode = if (tab.isPrivate) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
             userAgentString = if (site.desktopMode) DESKTOP_USER_AGENT else WebSettings.getDefaultUserAgent(context)
         }
+        runCatching {
+            CookieManager.getInstance().setAcceptThirdPartyCookies(webView, !blockThirdPartyCookies && !tab.isPrivate)
+        }
         webView.setBackgroundColor(android.graphics.Color.TRANSPARENT)
-        if (darkenPages) {
-            runCatching { WebSettingsCompat.setAlgorithmicDarkeningAllowed(webView.settings, true) }
+        applyDarken(webView, darkenPages)
+        if (tab.isPrivate) privateSessionManager.configure(webView)
+    }
+
+    fun applyDarken(webView: WebView, enabled: Boolean) {
+        runCatching { WebSettingsCompat.setAlgorithmicDarkeningAllowed(webView.settings, enabled) }
+    }
+
+    fun applyThirdPartyCookies(webView: WebView, blockThirdPartyCookies: Boolean, isPrivate: Boolean) {
+        runCatching {
+            CookieManager.getInstance().setAcceptThirdPartyCookies(webView, !blockThirdPartyCookies && !isPrivate)
         }
     }
 
-    /** Captures a compact JPEG snapshot for the tab switcher card. */
-    fun captureThumbnail(webView: WebView, tabId: String): String? = runCatching {
+    /** Captures a compact JPEG snapshot for the tab switcher card (never for private tabs). */
+    fun captureThumbnail(runtime: TabRuntime): String? = runCatching {
+        if (runtime.isPrivate) return null
+        val webView = runtime.webView
         val bitmap = Bitmap.createBitmap(
             webView.width.coerceAtLeast(1),
             webView.height.coerceAtLeast(1),
@@ -153,7 +206,7 @@ class WebViewPool(
             true
         )
         val dir = File(context.filesDir, "thumbnails").apply { mkdirs() }
-        val file = File(dir, "$tabId.jpg")
+        val file = File(dir, "${runtime.tabId}.jpg")
         FileOutputStream(file).use { out.compress(Bitmap.CompressFormat.JPEG, 70, it) }
         if (out != bitmap) out.recycle()
         bitmap.recycle()
@@ -163,7 +216,20 @@ class WebViewPool(
     /** Releases a WebView while keeping URL, title, scroll and snapshot in Room. */
     fun sleepTab(tabId: String): String? {
         val runtime = live.remove(tabId) ?: return null
-        val thumb = captureThumbnail(runtime.webView, tabId)
+        runCatching { events.onMediaState(tabId, false) }
+        val thumb = captureThumbnail(runtime)
+        destroyRuntime(runtime)
+        return thumb
+    }
+
+    /** Releases a WebView without capturing any artifact (used for private tabs). */
+    fun destroyTab(tabId: String) {
+        val runtime = live.remove(tabId) ?: return
+        runCatching { events.onMediaState(tabId, false) }
+        destroyRuntime(runtime)
+    }
+
+    private fun destroyRuntime(runtime: TabRuntime) {
         runCatching {
             runtime.webView.stopLoading()
             runtime.webView.onPause()
@@ -171,13 +237,21 @@ class WebViewPool(
             runtime.webView.removeAllViews()
             runtime.webView.destroy()
         }
-        return thumb
+    }
+
+    fun destroyPrivateTabs() {
+        live.entries.filter { it.value.isPrivate }.map { it.key }.forEach { destroyTab(it) }
+    }
+
+    fun pauseMedia(tabId: String) {
+        live[tabId]?.webView?.let { web ->
+            runCatching { web.evaluateJavascript("window.__cobwebPauseMedia && window.__cobwebPauseMedia();", null) }
+        }
     }
 
     /** Evicts least-recently-used tabs beyond the warm cap, respecting keepAwake. */
     fun evictExcept(activeId: String, keepAwakeIds: Set<String>) {
         if (live.size <= maxWarm + 1) return
-        // Snapshot keys first (iteration order is LRU) to avoid structural-modification issues.
         val candidates = live.keys.filter { it != activeId && it !in keepAwakeIds }
         for (id in candidates) {
             if (live.size <= maxWarm + 1) break
@@ -194,6 +268,6 @@ class WebViewPool(
 
     companion object {
         private const val DESKTOP_USER_AGENT =
-            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Cobweb/1.0"
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Cobweb/1.1"
     }
 }

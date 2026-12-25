@@ -1,8 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  HTTPS-only network policy. Cleartext HTTP is disabled at the platform layer;
+  Cobweb never silently downgrades. When a site only serves HTTP, the in-app
+  interstitial asks for explicit consent before handing the URL to the browser.
+  Local loopback is allowed for development only.
+-->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="true">
+    <base-config cleartextTrafficPermitted="false">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>
     </base-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+    </domain-config>
 </network-security-config>

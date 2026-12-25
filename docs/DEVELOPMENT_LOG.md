@@ -1,7 +1,11 @@
-# Cobweb 🕸️ — Development Log (v1.0.0)
+# Cobweb 🕸️ — Development Log (v1.0.0 → v1.1.0)
 
 This document records how Cobweb was built, verified, and released so the full
 history and source survive even if the original build machine is wiped.
+
+- **v1.0.0** (versionCode 1): initial release, 2026-12-24.
+- **v1.1.0** (versionCode 2): design refresh, privacy/security hardening, and
+  upgrade-roadmap features, 2026-12-25. See the v1.1.0 section at the end.
 
 ## Starting point
 
@@ -23,7 +27,7 @@ this log as `docs/prd.md`, `docs/trd.md`, and `docs/design.md`.
 | --- | --- |
 | App name | **Cobweb** |
 | Package / application ID | `com.cobweb.browser` |
-| Version | `1.0.0` (versionCode 1) |
+| Version | `1.1.0` (versionCode 2); v1.0.0 baseline (versionCode 1) |
 | Logo | Original 🕸️ spiderweb adaptive vector icon (`ic_launcher_foreground.xml` + monochrome variant), also in `docs/cobweb-logo.svg` |
 | Stack | Kotlin 2.0.21, Jetpack Compose (BOM 2024.12.01), Material 3, Room 2.6.1 (KSP), DataStore Preferences, AndroidX WebKit 1.14.0, Coroutines 1.9.0 |
 | SDK | minSdk 28 (Android 9), target/compileSdk 35, R8 minified release with resource shrinking |
@@ -106,3 +110,136 @@ export COBWEB_KEY_PASSWORD=...
 No emulator or physical device was available in the build environment, so
 runtime verification was static review + JVM unit tests + successful APK
 assembly/signing; device-level testing is the next recommended step.
+
+## v1.1.0 upgrade (2026-12-25)
+
+v1.1.0 applies two new working specs copied to `docs/requirements/Design.md`
+and `docs/requirements/Upgrade.md`. The name **Cobweb**, package
+`com.cobweb.browser`, 🕸️ vector logo, MIT-style licence/attribution,
+Kotlin 2.0.21 + Compose/Material 3 + Android System WebView stack, minSdk 28 /
+targetSdk 35, and local-first / account-free / zero-telemetry posture are
+unchanged.
+
+### Design refresh
+
+- **Semantic tokens** in `ui/theme/`: exact Light (`#FAFAFB`, `#FFFFFF`),
+  Dark (`#111113`, `#1A1A1E`), Private (`#141219`, `#1D1926`, `#A78BFA`)
+  palettes, `textMuted`, `success`, eight-step type scale, 4/8 spacing,
+  150–220 ms motion, 48.dp touch targets and TalkBack `contentDescription`s.
+- **Bottom omnibox pill**: 52.dp pill with four idle controls, top-inner 2.dp
+  progress hairline, domain-only idle text, IME editing surface, swipe
+  left/right to change tabs, swipe up for the tab switcher, local-first
+  suggestions, Paste chip, long-press bookmark, overflow.
+- **New Tab**: quiet New Tab with static backdrop options, 4-column pinned
+  tiles, pin folders (nested groups), Spaces row above the omnibox, and
+  recently visited cards.
+- **Tab switcher**: header with Space name + What's Playing + search, grid/list
+  cards, sleeping tabs dimmed with moon marker, single bottom bar
+  `Spaces | Normal/Private segmented | + New Tab`.
+- **Site Card**: grouped Privacy & Appearance, ActionChips, per-tab blocked
+  count, Cookies & Storage (per-host cookie names + clear, third-party
+  toggle), Curtain rules summary, custom CSS.
+- **Library**: Bookmarks | History | Downloads with nested bookmark folders
+  (≤3 levels), search, and Archived Tabs / Offline pages chips.
+- **Settings**: seven sections (General, Search, Privacy & Shield, Tabs,
+  Appearance, Data & Backup, About) using the new token system.
+- **Reader**: Light `#FAFAFB` / Sepia `#F4EFE6` / Dark `#141416` themes plus
+  high contrast, 640.dp reading column, 85–150% scale, `Aa` popover,
+  serif/sans, 1.6 line-height.
+- **Curtain bar**: dashed indigo `CurtainBar`, candidate preview, Undo
+  snackbar, rules list with enable/disable/remove/clear and custom CSS.
+
+### Security & privacy hardening
+
+- **Cleartext blocked at the platform layer**:
+  `usesCleartextTraffic="false"`, strict `network_security_config.xml`
+  (only localhost/127.0.0.1 loopback exempt). With HTTPS-first active, HTTP
+  navigation raises an explicit opt-in interstitial; confirming delegates the
+  HTTP URL to the external browser instead of downgrading Cobweb. Pending
+  fallback/error state is cleared on consent.
+- **Private tabs are memory-only**: kept in an in-memory `privateTabs` map;
+  never written to Room/history/thumbnails/backups, purged on close, task
+  removal and startup (legacy v1 private rows deleted). Private tabs never
+  read or write persisted site settings, hidden elements, cookie data,
+  thumbnails, favicons, CSS/Shield caches, or backups; private CSS/shield
+  lambdas are scoped to transient state; `FLAG_SECURE` retained.
+- **Zero-keystroke-leak omnibox**: suggestions remain off by default, local
+  suggestions appear only when enabled, remote suggestions are never sent from
+  Private tabs and sensitive inputs (URLs, emails, tokens) are filtered by
+  `SearchSuggestClient`/`UrlClassifier` tests.
+- **Backup exclusions**: `backup_rules.xml` and `data_extraction_rules.xml`
+  exclude database, DataStore, thumbnails, favicons, offline pages, shield
+  cache, shared prefs, WebView data and caches from OS backup/transfer.
+- **Fullscreen spoofing warning**: `FullscreenVideoOverlay` shows
+  `"Swipe down or press Back to exit fullscreen"`; swipe-down and Back both
+  exit fullscreen/video.
+- **Link & URL hygiene**: `UrlSanitizer` strips tracking parameters and safely
+  unwraps common redirectors (tests cover loops/unsafe targets);
+  `UrlClassifier` rejects unsafe schemes and keeps the external-scheme
+  allowlist.
+
+### Upgrade features
+
+- **Updatable Shield**: bundled asset fallback plus HTTPS-only filter list
+  refresh on demand and weekly over Wi-Fi (`ShieldBlocklistUpdater`), blocklist
+  hot-swap, per-tab blocked count; third-party cookies toggle and per-host
+  cookie list/clear in the Site Card.
+- **Tab lifecycle**: lazy tabs, sleeping snapshots, multi-step undo close,
+  30-day Archived Tabs (restore/delete/clear), What's Playing row, auto-PiP,
+  and tablet Split View on wide screens. `sleepTab` runs on the main thread;
+  `evictExcept` is non-recursive.
+- **Link Peek**: `page_bridge.js` reports long-pressed links; a bottom sheet
+  previews them with **Open in Tab** / **Close**.
+- **Organisation**: pin folders (≤3 levels) and nested bookmarks (≤3 levels)
+  validated by `FolderPath`; rename/move/delete supported.
+- **Omnibox power commands**: `/private`, `/reader`, `/hide`, `/history`,
+  `/bookmarks`, `/downloads`, `/settings`, `/clear` and site shortcuts
+  (`yt `, `w `, `g `, `ddg `, `gh `) via `OmniboxCommands`.
+- **Backup v2 + folder sync**: versioned JSON now covers Spaces, non-private
+  tabs, bookmarks, site settings, hidden elements and preferences (private
+  tabs/history excluded by mappers). Optional SAF folder sync writes/restores
+  `cobweb-backup.json`; `BackupManagerTest` covers round-trip and privacy
+  filtering.
+- **Downloads & offline**: `DownloadNotifier` posts progress/pause/resume/
+  completion notifications using `POST_NOTIFICATIONS` + `FileProvider`
+  (`file_paths.xml`), paired with DownloadManager controls and retry/delete;
+  **Save Page for Offline** stores and reopens `offline_pages`.
+- **Accessibility**: font scaling, high-contrast reader, algorithmic page
+  darkening, semantic descriptions on controls, and 48.dp targets.
+- **Safe pull-to-refresh**: `CobwebWebView` only triggers at root scroll top
+  and never consumes touch events, preserving inner scrollers and canvas apps.
+- **Reader mode** strips active/remote content and blocks loads as before.
+
+### Data layer & migration
+
+- Room database bumped to **v2** with explicit `MIGRATION_1_2` in
+  `CobwebDatabase`; `fallbackToDestructiveMigration()` removed. The migration
+  adds `tabs.folder`, `archived_tabs`, `offline_pages` and
+  `hidden_elements.enabled`; SQL was checked column-for-column against
+  `Entities.kt`. Private tabs/history never enter the DB.
+
+### Build, test and release (v1.1.0)
+
+- One compile-fix round: `SettingsScreen.kt` `SwitchRow` trailing lambdas used
+  an unbound `checked` reference; changed to named `enabled` parameters.
+- Unit tests: **30/30 passing** across 8 classes (`UrlClassifierTest`,
+  `UrlSanitizerTest`, `OmniboxCommandsTest`, `ShieldEngineTest`,
+  `CurtainManagerTest`, `BackupManagerTest`, `SearchSuggestClientTest`,
+  `FolderPathTest`).
+- `gradle.properties` tuned for the 5.5 GiB ARM host: Kotlin compilation runs
+  in-process with a 2560 MB Gradle heap (`kotlin.compiler.execution.strategy=in-process`,
+  ParallelGC) to avoid OOM kills while keeping builds deterministic.
+- Debug APK: 57,893,799 bytes, SHA-256
+  `cab54df55ad50f3be704d5cfae530e8dbf0f83f629f8e8ab139ae8e854b8f83d`.
+- Signed release APK: 5,362,286 bytes (R8 minified + resource shrunk),
+  SHA-256 `9b8b9edca7501cea6a4aee135bbfece4b2da6fe2a7f5b084707d8369d5c5e1b4`,
+  versionCode 2 / versionName 1.1.0, signed with the **same v1.0.0
+  certificate** (SHA-256
+  `e087f75099194e865867364bd68ed7f2e840a660c83364d6a268e3dbdc183525`).
+- Verification limits unchanged: no emulator/device; tests + assembly +
+  manifest/signature/asset checks + static review only. Details and asset
+  checklist are in `docs/BUILD_REPORT.md`.
+- Release: https://github.com/Mohammedsayeed-builder/Cobweb/releases/tag/v1.1.0
+- Docs updated for v1.1.0: `README.md`, `docs/design.md`, `docs/prd.md`,
+  `docs/trd.md`, `docs/RELEASE_NOTES.md`, this log, `docs/BUILD_REPORT.md`,
+  plus spec copies under `docs/requirements/`.

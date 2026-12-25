@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -19,82 +20,100 @@ data class BrowserPreferences(
     val suggestionsEnabled: Boolean = false,
     val httpsFirst: Boolean = true,
     val shieldDefault: Boolean = true,
+    val blockThirdPartyCookies: Boolean = true,
     val themeMode: String = "system",
     val darkenPages: Boolean = false,
+    val pullToRefresh: Boolean = true,
     val tabViewMode: String = "grid",
     val sleepingTimeoutMinutes: Int = 30,
-    val autoCloseDays: Int = 0,
+    val autoCloseDays: Int = 7,
     val newTabBackdrop: String = "solid",
     val privateScreenshotProtection: Boolean = true,
-    val activeSpaceId: String = "personal"
+    val autoPip: Boolean = true,
+    val activeSpaceId: String = "personal",
+    val syncFolderUri: String = "",
+    val lastSyncAt: Long = 0L,
+    val shieldLastUpdated: Long = 0L,
+    val shieldFilterUrl: String = DEFAULT_SHIELD_URL
+) {
+    companion object {
+        const val DEFAULT_SHIELD_URL =
+            "https://raw.githubusercontent.com/Mohammedsayeed-builder/Cobweb/main/app/src/main/assets/shield/blocklist_domains.txt"
+    }
+}
+
+private object Keys {
+    val SEARCH_ENGINE = stringPreferencesKey("search_engine")
+    val CUSTOM_SEARCH = stringPreferencesKey("custom_search_template")
+    val SUGGESTIONS = booleanPreferencesKey("suggestions_enabled")
+    val HTTPS_FIRST = booleanPreferencesKey("https_first")
+    val SHIELD_DEFAULT = booleanPreferencesKey("shield_default")
+    val BLOCK_THIRD_PARTY = booleanPreferencesKey("block_third_party_cookies")
+    val THEME = stringPreferencesKey("theme_mode")
+    val DARKEN_PAGES = booleanPreferencesKey("darken_pages")
+    val PULL_REFRESH = booleanPreferencesKey("pull_to_refresh")
+    val TAB_VIEW = stringPreferencesKey("tab_view_mode")
+    val SLEEP_MINUTES = intPreferencesKey("sleeping_timeout_minutes")
+    val AUTO_CLOSE_DAYS = intPreferencesKey("auto_close_days")
+    val BACKDROP = stringPreferencesKey("new_tab_backdrop")
+    val PRIVATE_SECURE = booleanPreferencesKey("private_screenshot_protection")
+    val AUTO_PIP = booleanPreferencesKey("auto_pip")
+    val ACTIVE_SPACE = stringPreferencesKey("active_space_id")
+    val SYNC_FOLDER = stringPreferencesKey("sync_folder_uri")
+    val LAST_SYNC = longPreferencesKey("last_sync_at")
+    val SHIELD_UPDATED = longPreferencesKey("shield_last_updated")
+    val SHIELD_URL = stringPreferencesKey("shield_filter_url")
+}
+
+private fun Preferences.decode(): BrowserPreferences = BrowserPreferences(
+    searchEngine = this[Keys.SEARCH_ENGINE] ?: "duckduckgo",
+    customSearchTemplate = this[Keys.CUSTOM_SEARCH] ?: "",
+    suggestionsEnabled = this[Keys.SUGGESTIONS] ?: false,
+    httpsFirst = this[Keys.HTTPS_FIRST] ?: true,
+    shieldDefault = this[Keys.SHIELD_DEFAULT] ?: true,
+    blockThirdPartyCookies = this[Keys.BLOCK_THIRD_PARTY] ?: true,
+    themeMode = this[Keys.THEME] ?: "system",
+    darkenPages = this[Keys.DARKEN_PAGES] ?: false,
+    pullToRefresh = this[Keys.PULL_REFRESH] ?: true,
+    tabViewMode = this[Keys.TAB_VIEW] ?: "grid",
+    sleepingTimeoutMinutes = this[Keys.SLEEP_MINUTES] ?: 30,
+    autoCloseDays = this[Keys.AUTO_CLOSE_DAYS] ?: 7,
+    newTabBackdrop = this[Keys.BACKDROP] ?: "solid",
+    privateScreenshotProtection = this[Keys.PRIVATE_SECURE] ?: true,
+    autoPip = this[Keys.AUTO_PIP] ?: true,
+    activeSpaceId = this[Keys.ACTIVE_SPACE] ?: "personal",
+    syncFolderUri = this[Keys.SYNC_FOLDER] ?: "",
+    lastSyncAt = this[Keys.LAST_SYNC] ?: 0L,
+    shieldLastUpdated = this[Keys.SHIELD_UPDATED] ?: 0L,
+    shieldFilterUrl = this[Keys.SHIELD_URL] ?: BrowserPreferences.DEFAULT_SHIELD_URL
 )
 
 class PreferencesRepository(private val context: Context) {
-    private object Keys {
-        val SEARCH_ENGINE = stringPreferencesKey("search_engine")
-        val CUSTOM_SEARCH = stringPreferencesKey("custom_search_template")
-        val SUGGESTIONS = booleanPreferencesKey("suggestions_enabled")
-        val HTTPS_FIRST = booleanPreferencesKey("https_first")
-        val SHIELD_DEFAULT = booleanPreferencesKey("shield_default")
-        val THEME = stringPreferencesKey("theme_mode")
-        val DARKEN_PAGES = booleanPreferencesKey("darken_pages")
-        val TAB_VIEW = stringPreferencesKey("tab_view_mode")
-        val SLEEP_MINUTES = intPreferencesKey("sleeping_timeout_minutes")
-        val AUTO_CLOSE_DAYS = intPreferencesKey("auto_close_days")
-        val BACKDROP = stringPreferencesKey("new_tab_backdrop")
-        val PRIVATE_SECURE = booleanPreferencesKey("private_screenshot_protection")
-        val ACTIVE_SPACE = stringPreferencesKey("active_space_id")
-    }
-
-    val flow: Flow<BrowserPreferences> = context.cobwebDataStore.data.map { p ->
-        BrowserPreferences(
-            searchEngine = p[Keys.SEARCH_ENGINE] ?: "duckduckgo",
-            customSearchTemplate = p[Keys.CUSTOM_SEARCH] ?: "",
-            suggestionsEnabled = p[Keys.SUGGESTIONS] ?: false,
-            httpsFirst = p[Keys.HTTPS_FIRST] ?: true,
-            shieldDefault = p[Keys.SHIELD_DEFAULT] ?: true,
-            themeMode = p[Keys.THEME] ?: "system",
-            darkenPages = p[Keys.DARKEN_PAGES] ?: false,
-            tabViewMode = p[Keys.TAB_VIEW] ?: "grid",
-            sleepingTimeoutMinutes = p[Keys.SLEEP_MINUTES] ?: 30,
-            autoCloseDays = p[Keys.AUTO_CLOSE_DAYS] ?: 0,
-            newTabBackdrop = p[Keys.BACKDROP] ?: "solid",
-            privateScreenshotProtection = p[Keys.PRIVATE_SECURE] ?: true,
-            activeSpaceId = p[Keys.ACTIVE_SPACE] ?: "personal"
-        )
-    }
+    val flow: Flow<BrowserPreferences> = context.cobwebDataStore.data.map { it.decode() }
 
     suspend fun update(transform: (BrowserPreferences) -> BrowserPreferences) {
         context.cobwebDataStore.edit { prefs ->
-            val current = BrowserPreferences(
-                searchEngine = prefs[Keys.SEARCH_ENGINE] ?: "duckduckgo",
-                customSearchTemplate = prefs[Keys.CUSTOM_SEARCH] ?: "",
-                suggestionsEnabled = prefs[Keys.SUGGESTIONS] ?: false,
-                httpsFirst = prefs[Keys.HTTPS_FIRST] ?: true,
-                shieldDefault = prefs[Keys.SHIELD_DEFAULT] ?: true,
-                themeMode = prefs[Keys.THEME] ?: "system",
-                darkenPages = prefs[Keys.DARKEN_PAGES] ?: false,
-                tabViewMode = prefs[Keys.TAB_VIEW] ?: "grid",
-                sleepingTimeoutMinutes = prefs[Keys.SLEEP_MINUTES] ?: 30,
-                autoCloseDays = prefs[Keys.AUTO_CLOSE_DAYS] ?: 0,
-                newTabBackdrop = prefs[Keys.BACKDROP] ?: "solid",
-                privateScreenshotProtection = prefs[Keys.PRIVATE_SECURE] ?: true,
-                activeSpaceId = prefs[Keys.ACTIVE_SPACE] ?: "personal"
-            )
-            val next = transform(current)
+            val next = transform(prefs.decode())
             prefs[Keys.SEARCH_ENGINE] = next.searchEngine
             prefs[Keys.CUSTOM_SEARCH] = next.customSearchTemplate
             prefs[Keys.SUGGESTIONS] = next.suggestionsEnabled
             prefs[Keys.HTTPS_FIRST] = next.httpsFirst
             prefs[Keys.SHIELD_DEFAULT] = next.shieldDefault
+            prefs[Keys.BLOCK_THIRD_PARTY] = next.blockThirdPartyCookies
             prefs[Keys.THEME] = next.themeMode
             prefs[Keys.DARKEN_PAGES] = next.darkenPages
+            prefs[Keys.PULL_REFRESH] = next.pullToRefresh
             prefs[Keys.TAB_VIEW] = next.tabViewMode
             prefs[Keys.SLEEP_MINUTES] = next.sleepingTimeoutMinutes
             prefs[Keys.AUTO_CLOSE_DAYS] = next.autoCloseDays
             prefs[Keys.BACKDROP] = next.newTabBackdrop
             prefs[Keys.PRIVATE_SECURE] = next.privateScreenshotProtection
+            prefs[Keys.AUTO_PIP] = next.autoPip
             prefs[Keys.ACTIVE_SPACE] = next.activeSpaceId
+            prefs[Keys.SYNC_FOLDER] = next.syncFolderUri
+            prefs[Keys.LAST_SYNC] = next.lastSyncAt
+            prefs[Keys.SHIELD_UPDATED] = next.shieldLastUpdated
+            prefs[Keys.SHIELD_URL] = next.shieldFilterUrl
         }
     }
 }

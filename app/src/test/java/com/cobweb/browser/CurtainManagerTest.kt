@@ -20,6 +20,21 @@ class CurtainManagerTest {
         assertNull(CurtainManager.sanitizeSelector(""))
     }
 
+    @Test fun sanitizesCustomCssAndDisabledRules() {
+        assertEquals("", CurtainManager.sanitizeCustomCss(null))
+        val clean = CurtainManager.sanitizeCustomCss(
+            "@import url(https://evil.example/x.css); body { color: red; background: url(https://evil.example/bg.png); }"
+        )
+        assertFalse(clean.contains("@import"))
+        assertFalse(clean.contains("evil.example"))
+        assertTrue(clean.contains("color: red"))
+        val css = CurtainManager.buildCss(listOf("#ad"), "article { display: block; }")
+        assertTrue(css.contains("#ad { display: none !important; }"))
+        assertTrue(css.contains("article { display: block; }"))
+        assertEquals("article { display: block; }", CurtainManager.buildCss(emptyList(), "article { display: block; }"))
+        assertFalse(CurtainManager.buildCss(listOf("#ad"), "bad</style><script>").contains("</style>"))
+    }
+
     @Test fun escapesJavaScriptAndBuildsCss() {
         assertEquals("\\u003c/script\\u003e", CurtainManager.escapeJs("</script>"))
         val css = CurtainManager.buildCss(listOf("#ad", "bad</style>", ".banner"))

@@ -1,12 +1,13 @@
 package com.cobweb.browser
 
-import com.cobweb.browser.data.model.activeTab
 import android.Manifest
+import android.app.PictureInPictureParams
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -20,6 +21,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import com.cobweb.browser.data.model.SheetState
+import com.cobweb.browser.data.model.activeTab
 import com.cobweb.browser.ui.browser.BrowserScreen
 import com.cobweb.browser.ui.theme.CobwebTheme
 import kotlinx.coroutines.delay
@@ -44,6 +46,18 @@ class MainActivity : ComponentActivity() {
         uri?.let { viewModel.importBackup(it) }
     }
 
+    private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching {
+                contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            }
+            viewModel.setSyncFolder(uri)
+        }
+    }
+
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -56,12 +70,13 @@ class MainActivity : ComponentActivity() {
         })[BrowserViewModel::class.java]
 
         handleIntent(intent)
-        requestNeededPermissions()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 val s = viewModel.state.value
                 when {
+                    s.fullscreenVideo -> viewModel.exitFullscreen()
+                    s.peekLink != null -> viewModel.dismissPeek()
                     s.omniboxExpanded -> viewModel.setOmniboxExpanded(false)
                     s.sheet != SheetState.None -> viewModel.setSheet(SheetState.None)
                     s.readerArticle != null -> viewModel.exitReaderMode()
@@ -69,7 +84,6 @@ class MainActivity : ComponentActivity() {
                     s.findOpen -> viewModel.setFindOpen(false)
                     s.sslErrorHost != null -> viewModel.onSslErrorDismiss()
                     s.httpFallbackPromptHost != null -> viewModel.dismissHttpFallback()
-                    viewModel.fullscreenView != null -> viewModel.setFullscreenView(null)
                     viewModel.goBackIfPossible() -> Unit
                     else -> finish()
                 }
@@ -94,6 +108,7 @@ class MainActivity : ComponentActivity() {
                     onShareUrl = ::shareCurrentUrl,
                     onExportBackup = { exportPicker.launch("cobweb-backup-${System.currentTimeMillis()}.json") },
                     onImportBackup = { importPicker.launch(arrayOf("application/json", "text/plain")) },
+                    onPickSyncFolder = { folderPicker.launch(null) },
                     onOpenDownload = { uri -> runCatching { openPickedFile(Uri.parse(uri)) } },
                     onEnterPip = ::enterPip
                 )
@@ -103,7 +118,11 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             viewModel.fileChooserRequested.collect { filePicker.launch("*/*") }
         }
-        startSleepingTabsLoop()
+        lifecycleScope.launch {
+            // Notifications are requested only when a download actually starts.
+            viewModel.permissionRequests.collect { requestNotificationPermissionIfNeeded() }
+        }
+        startMaintenanceLoop()
     }
 
     private fun handleIntent(intent: Intent?) {
@@ -117,13 +136,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun requestNeededPermissions() {
-        val missing = listOf(
-            Manifest.permission.CAMERA,
-            Manifest.permission.RECORD_AUDIO,
-            Manifest.permission.ACCESS_FINE_LOCATION
-        ).filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
-        if (missing.isNotEmpty()) permissionLauncher.launch(missing.toTypedArray())
+    /** Only POST_NOTIFICATIONS (on Android 13+) is requested, and only on demand. */
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        permissionLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
     }
 
     private fun copyCurrentUrl() {
@@ -143,18 +160,21 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun enterPip() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            runCatching {
-                enterPictureInPictureMode(
-                    android.app.PictureInPictureParams.Builder().build()
-                )
-            }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
+        runCatching {
+            val params = PictureInPictureParams.Builder()
+                .setAspectRatio(Rational(16, 9))
+                .build()
+            enterPictureInPictureMode(params)
         }
     }
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (viewModel.state.value.fullscreenVideo) enterPip()
+        val s = viewModel.state.value
+        val activePlaying = s.activeTabId != null && s.activeTabId in s.playingTabs
+        if (s.fullscreenVideo || (s.prefs.autoPip && activePlaying)) enterPip()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -180,33 +200,28 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        container.webViewPool?.destroyAll()
+        if (isFinishing) {
+            viewModel.onAppClosing()
+            container.webViewPool?.destroyAll()
+        }
     }
 
-    private fun startSleepingTabsLoop() {
+    private fun startMaintenanceLoop() {
         lifecycleScope.launch {
             while (isActive) {
                 delay(60_000)
-                container.webViewPool?.evictExcept(
-                    activeId = viewModel.state.value.activeTabId.orEmpty(),
-                    keepAwakeIds = viewModel.state.value.tabs.filter { it.keepAwake }.map { it.id }.toSet()
-                )
-                val timeout = viewModel.state.value.prefs.sleepingTimeoutMinutes
-                if (timeout > 0) {
-                    val cutoff = System.currentTimeMillis() - timeout * 60_000L
-                    val active = viewModel.state.value.activeTabId
-                    val idle = viewModel.state.value.tabs.filter {
-                        it.id != active && !it.keepAwake && it.lastAccessedAt < cutoff
-                    }
-                    idle.forEach { viewModel.sleepTab(it.id) }
-                }
+                viewModel.maintenanceTick()
             }
         }
     }
 
     fun openPickedFile(uri: Uri) {
+        val contentUri = if (uri.scheme == "file") {
+            val path = uri.path ?: return
+            runCatching { FileProvider.getUriForFile(this, "$packageName.fileprovider", File(path)) }.getOrNull() ?: return
+        } else uri
         val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, contentResolver.getType(uri) ?: "*/*")
+            setDataAndType(contentUri, contentResolver.getType(contentUri) ?: "*/*")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         runCatching { startActivity(intent) }

@@ -27,9 +27,9 @@ fun CobwebTheme(
         else -> isSystemInDarkTheme()
     }
     val colors = cobwebColors(dark, private)
-    val scheme = if (dark) darkColorScheme(
-        primary = colors.textPrimary,
-        onPrimary = colors.surface,
+    val scheme = if (colors.isDark) darkColorScheme(
+        primary = colors.accent,
+        onPrimary = colors.onAccent,
         secondary = colors.textSecondary,
         background = colors.canvas,
         onBackground = colors.textPrimary,
@@ -40,8 +40,8 @@ fun CobwebTheme(
         outline = colors.hairline,
         error = colors.danger
     ) else lightColorScheme(
-        primary = colors.textPrimary,
-        onPrimary = colors.surface,
+        primary = colors.accent,
+        onPrimary = colors.onAccent,
         secondary = colors.textSecondary,
         background = colors.canvas,
         onBackground = colors.textPrimary,
@@ -73,3 +73,6 @@ fun tintAccent(hex: String, alpha: Float, base: Color): Color {
         alpha = 1f
     )
 }
+
+/** Clamp alpha for frosted chrome surfaces. */
+fun frosted(color: Color, alpha: Float = 0.88f): Color = color.copy(alpha = alpha)

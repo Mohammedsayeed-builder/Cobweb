@@ -1,5 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Legacy (API 28-30) backup exclusions: history, tabs (incl. any private rows
+     left over from v1), caches and browsing artifacts never leave the device. -->
 <full-backup-content>
     <exclude domain="database" path="cobweb.db" />
-    <exclude domain="sharedpref" path="cobweb_preferences.preferences_pb" />
+    <exclude domain="database" path="cobweb.db-wal" />
+    <exclude domain="database" path="cobweb.db-shm" />
+    <exclude domain="file" path="datastore/cobweb_preferences.preferences_pb" />
+    <exclude domain="file" path="datastore/" />
+    <exclude domain="file" path="thumbnails/" />
+    <exclude domain="file" path="favicons/" />
+    <exclude domain="file" path="offline/" />
+    <exclude domain="file" path="shield/" />
+    <exclude domain="sharedpref" path="." />
+    <exclude domain="root" path="app_webview/" />
+    <exclude domain="root" path="cache/" />
+    <exclude domain="root" path="code_cache/" />
 </full-backup-content>

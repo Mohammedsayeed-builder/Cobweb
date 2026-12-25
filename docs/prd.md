@@ -1,111 +1,124 @@
 # Product Requirements Document (PRD)
 
-**Project:** `Cobweb` (placeholder — pick an original name and icon; do not reuse "Search" or Office Commun's branding)  
-**Platform:** Android (Phone primary; Tablet & Foldable responsive layout)  
-**Reference Inspiration:** [Search Browser](https://searchbrowser.app/) / [driceroland/Search](https://github.com/driceroland/Search) (MIT License)  
-**Status:** Ready for Engineering Implementation  
+**Project:** `Cobweb` — Quiet, Minimal Android Browser  
+**Version:** v1.1.0 (upgrade from v1.0.0 baseline) · `com.cobweb.browser`  
+**Platform:** Android (Phone primary; Tablet / Foldable Split View) · minSdk 28 / targetSdk 35  
+**Inspired by:** [Search](https://github.com/driceroland/Search) / [driceroland/Search](https://github.com/driceroland/Search) (MIT, Office Commun)  
+**Working specs:** `docs/design.md`, `docs/trd.md`; source specs in `docs/requirements/` (`Design.md`, `Upgrade.md`, plus originals).
 
 ---
 
 ## 1. Product Vision & Principles
 
-`Cobweb` is a small, fast, quiet web browser for Android built around the same philosophy as **Search**: *a tool with nothing in the way*. It uses the platform's built-in rendering engine (Android System WebView, mirroring Search's use of macOS/iOS WebKit) so the app stays lightweight, launches fast, blocks ads and trackers before they load, and avoids accounts, feeds, AI sidebars, or telemetry.
+`Cobweb` is a small, fast, quiet, local-first Android browser built on Android System WebView. It has no accounts, no feeds, no AI sidebar, no telemetry, and no bundled Chromium. Everything the user needs — ad/tracker blocking, element hiding, reading mode, sleeping/archived tabs, spaces, pin folders, offline pages, local backup — works out of the box.
 
-### Core Principles
-1. **Zero bloat, zero noise:** No news feeds, shopping widgets, crypto wallets, sponsored tiles, or mandatory sign-in screens.
-2. **Engine already on the device:** Built on Android System WebView rather than bundling Chromium, targeting a minimal APK footprint and low idle memory.
-3. **Privacy by default:** No analytics, no telemetry, no crash reports sent to a developer server, and search suggestions disabled until the user opts in.
-4. **Built-in essentials:** Ad/tracker blocking, per-site element hiding, reading mode, sleeping tabs, and Picture-in-Picture work out of the box with no extensions required.
-5. **One-handed mobile ergonomics:** Bottom-anchored address pill and sheet-based tab switcher modeled after Search's iPhone beta rather than shrinking a desktop sidebar onto a phone screen.
+1. **Zero bloat, zero noise:** No news feeds, shopping widgets, wallets, sponsored tiles, or mandatory sign-in.
+2. **Engine already on device:** Android System WebView keeps the APK small and idle memory low.
+3. **Privacy by default:** Private tabs are memory-only; zero telemetry/analytics; search suggestions off by default and never sent from Private tabs; cleartext blocked by default; OS backups exclude browsing data.
+4. **Built-in essentials:** Shield, Curtain, Reading Mode, sleeping/archived tabs, downloads with notifications, offline pages, Link Peek, and local backup work with no extensions.
+5. **One-handed ergonomics:** Single `52.dp` bottom pill, bottom sheets, and swipe gestures in thumb reach.
+6. **Calm, honest state:** Accurate private-mode chrome, per-tab blocked counts, explicit HTTP/SSL/owner warnings.
+7. **Safe upgrades:** Every schema change uses an explicit Room `Migration`; no destructive fallback.
 
 ---
 
 ## 2. Licensing & Brand Requirements
 
-The reference repository `driceroland/Search` is released under the **MIT License**, which permits studying, adapting, and porting its concepts and logic. However, the repository README explicitly states that the name **"Search"** and the **app icon** belong to Office Commun and asks forks to rename before distributing.
-
-- **Required:** Choose an original app name (`Cobweb`), application ID (`com.[yourdomain].[appname]`), and vector launcher icon before any public release.
-- **Required:** Preserve MIT attribution notices if any code/algorithms/filter assets from MIT-licensed sources are directly adapted.
+- **Name / package / logo preserved:** **Cobweb** (`com.cobweb.browser`), original 🕸️ spiderweb vector adaptive launcher icon + monochrome variant, MIT license for project code, Mozilla Readability.js Apache 2.0 notice, Search inspiration attribution. No reuse of "Search" / Office Commun branding.
+- Original requirement documents and new v1.1 specs are archived in `docs/requirements/`.
 
 ---
 
-## 3. Target Users & Key Scenarios
+## 3. Target Users
 
-- **Minimalist mobile users** frustrated by heavy, ad-filled mobile browsers who want instant page loads and clean reading.
-- **Power tab organizers** migrating from Arc/Search/Zen who rely on **Spaces**, **Pinned sites**, and **Tab Groups** to separate work, reading, and personal tabs.
-- **Privacy-conscious users** who want trackers blocked automatically, private tabs that leave no cookies or history behind, and zero background telemetry.
-- **Mid-range / low-RAM Android device users** who benefit directly from lazy tab loading and aggressive tab sleeping.
-
----
-
-## 4. Non-Goals (Explicitly Out of Scope for v1)
-
-To keep the app tiny, fast, and maintainable, the following are **excluded** from v1.0:
-- **No Chrome/WebExtension runtime:** Android System WebView does not support `chrome.*` extension APIs.
-- **No built-in AI assistant / chatbot / summarizer.**
-- **No proprietary cloud account or custom sync backend** (all data stays on-device; optional encrypted export/import covers backup).
-- **No custom C++/Chromium fork.**
-- **No news feed, rewards program, VPN, or built-in wallet.**
+- **Minimalist mobile users** who want a quiet, fast browser without feeds or bloat.
+- **Tab organisers** using Spaces, pinned folders, nested bookmarks, lazy/sleeping tabs, archived tabs, and Split View on tablets.
+- **Privacy-conscious users** wanting memory-only Private tabs, no key leaks, per-host cookie control, cleartext blocking, and zero telemetry.
+- **Mid-range / low-RAM device users** benefiting from lazy tabs, sleeping tabs and lightweight native UI.
 
 ---
 
-## 5. Feature Requirements Matrix
+## 4. Non-Goals (out of scope)
 
-### Phase 1 — Core MVP (P0)
-Must be complete, stable, and verified on a real Android device or emulator before moving to Phase 2.
+- No Chromium bundle or WebExtension runtime.
+- No built-in AI assistant / summarizer.
+- No proprietary cloud account/backend; optional backup uses local JSON + user-chosen SAF folder.
+- No news feed, rewards, VPN, wallet, or silent self-update.
+- No telemetry, analytics or crash-reporting SDKs.
 
-| ID | Feature | User Story & Acceptance Criteria |
+---
+
+## 5. Feature Requirements
+
+### P0 — Security, Privacy & Core Reliability
+
+| ID | Feature | Acceptance Criteria |
 | --- | --- | --- |
-| **F-01** | **Single Bottom Omnibox Pill** | One unified field at the bottom of the screen accepts URLs (`example.com`, `https://...`) or search terms. Auto-upgrades bare hostnames to HTTPS first. Displays subtle secure/insecure indicator, loading progress hairline, and domain title when resting. |
-| **F-02** | **Engine Switching & Optional Suggestions** | User can pick default search engine (DuckDuckGo, Google, Brave Search, Kagi, or custom URL template). Search suggestions are **off by default**; when enabled, queries resembling URLs, file paths, emails, or secret keys are filtered out locally before sending. |
-| **F-03** | **Lazy Tabs & Tab Switcher Sheet** | All open tabs live as lightweight database records (`url`, `title`, `favicon`, `spaceId`, `isPinned`). Opening the tab sheet shows tabs as a **Grid** or **Large Cards** (user toggle). Only the active tab is required to hold a live WebView. |
-| **F-04** | **Spaces & Pinned Shortcuts** | Users can create named **Spaces** (e.g., Personal, Work), each with a distinct accent color. Each Space holds its own **Pinned** sites (rendered as compact icon/letter tiles) and regular tabs. Swiping horizontally on the bottom pill or tapping Space indicators switches Spaces smoothly. |
-| **F-05** | **Tab Navigation & Undo Close** | Back/forward gestures (integrated with Android Predictive Back), pull-to-refresh, reload, duplicate tab, share URL, paste-and-go, and an **Undo Close Tab** snackbar (plus reopening recently closed tabs from history/switcher). |
-| **F-06** | **Bookmarks & Local History** | Searchable local-only bookmarks (add/edit/delete/reorder) and searchable browsing history (grouped by date, swipe to delete, clear range or clear all). Zero history recorded in Private tabs. |
-| **F-07** | **Downloads Manager** | Intercepts downloadable files via Android `DownloadManager`, shows progress/completion, and provides a clean in-app Downloads panel to open, share, or delete saved files. |
+| **P0-1** | **Hardened cleartext & backup rules** | Manifest sets `usesCleartextTraffic="false"` and `networkSecurityConfig`; base cleartext disabled except localhost/127.0.0.1. With HTTPS-first, HTTP loads require explicit opt-in interstitial; confirming explains and opens the HTTP URL in the external browser (`ACTION_VIEW`) — never silently downgrades inside Cobweb. `fullBackupContent` + `dataExtractionRules` exclude DB, DataStore, thumbnails, favicons, offline pages, shield cache, shared prefs and WebView data. |
+| **P0-2** | **Private tabs memory-only** | Private tabs live only in `BrowserViewModel` memory; never inserted into Room, history, thumbnails, or suggestions. Purged on close, task removal/app finish, and app startup (including legacy v1 private rows). Private flag forces `FLAG_SECURE` when enabled. Private tabs never read/write persisted site settings, hidden elements, cookies, caches or shield cache. |
+| **P0-3** | **Zero-keystroke-leak omnibox** | Local-first suggestions (open tabs → bookmarks → history → local `/commands`). `suggestionsEnabled` off by default; when enabled, sensitive input is locally filtered; **never** sends keystrokes or queries to a search-suggest endpoint from Private tabs. |
+| **P0-4** | **Fullscreen spoofing protection** | Fullscreen video shows a brief calm overlay: `"Swipe down or press Back to exit fullscreen"`; Back/down gesture exits fullscreen reliably. |
+| **P0-5** | **Room migration discipline** | Schema v2 adds `tabs.folder`, `hidden_elements.enabled`, and tables `archived_tabs`, `offline_pages` via explicit `MIGRATION_1_2`; `fallbackToDestructiveMigration()` removed. |
 
-### Phase 2 — Signature "Search" Features (P1)
+### P1 — Core Browser Improvements
 
-| ID | Feature | User Story & Acceptance Criteria |
+| ID | Feature | Acceptance Criteria |
 | --- | --- | --- |
-| **F-08** | **Shield (Built-in Ad & Tracker Blocker)** | On by default with a per-site toggle inside the bottom pill's site card. Blocks known third-party ad/tracker domains at the network layer before download using `shouldInterceptRequest()`. Tracks session blocked count per site (optional subtle indicator). |
-| **F-09** | **Curtain ("Hide Anything" Element Zapper)** | User taps **Hide Element** from the site menu, taps any annoying cookie banner, newsletter modal, or sidebar on the page, and confirms removal. The app stores the generated CSS selector for that domain and injects `display: none !important` on future visits. Users can view and **Undo / Clear Hidden Elements** per site. |
-| **F-10** | **Sleeping Tabs** | Inactive tabs not viewed for a configurable timeout (default: 30 minutes) release their underlying WebView memory while retaining URL, title, thumbnail/snapshot, and scroll position. Selecting a sleeping tab restores it seamlessly. Users can mark specific sites as **Keep Awake**. |
-| **F-11** | **Reading Mode** | One-tap clean article view powered by bundled `Readability.js`. Strips navbars, ads, and overlays; displays clean typography with light/sepia/dark theme and adjustable text size. |
-| **F-12** | **Private Tabs** | Dedicated private mode with isolated/ephemeral session cookies and storage. No history entries, no search suggestions, no saved form data, no cached files retained after closing private tabs. |
-| **F-13** | **Floating Video (Picture-in-Picture)** | When a video plays fullscreen or the user taps PiP, leaving the app transitions smoothly into Android Picture-in-Picture mode so playback continues in a floating window. |
-| **F-14** | **Find on Page** | Compact inline search bar with match counter (`2 of 7`), previous/next jumps, and match-case toggle. |
+| **P1-1** | **Updatable Shield & redirect/tracking cleanup** | `ShieldEngine` loads bundled fallback list then refreshes from configured HTTPS URL on user command or weekly on unmetered Wi-Fi; cached copy persisted safely. Per-tab blocked count shown in site card/pill. `UrlSanitizer` unwraps common redirect wrappers (bounded depth) and strips cross-site tracking query params before navigation. |
+| **P1-2** | **Per-site cookie manager** | Site card lists cookie names for the active host, allows one-tap clear of cookies/localStorage/sessionStorage/origin data, and exposes a global block-third-party-cookies toggle. Private tabs show empty/unavailable state and skip persisted data. |
+| **P1-3** | **Smarter Curtain** | Picker bar, preview, confirm and Undo snackbar; per-site rules list (`CurtainRulesSheet`) with enable/disable, delete, clear-all and sanitized custom CSS. Rules inject before first paint via document-start script with fallback. Private tabs refuse persisted editing and apply transient CSS only to the private view. |
+| **P1-4** | **Tab lifecycle & Archived Tabs** | Lazy tabs, sleeping tabs with snapshot/scroll restore, multi-step undo for closed tabs, 30-day Archived Tabs list (restore/delete/clear). Private tabs are destroyed without artifacts. |
+| **P1-5** | **Link Peek** | Long-press link shows compact Peek sheet with `Open in Tab` and `Close`; no background navigation before choice. |
 
-### Phase 3 — Polish, Security & Power Features (P2)
+### P2 — Power Features, Accessibility & Polish
 
-| ID | Feature | User Story & Acceptance Criteria |
+| ID | Feature | Acceptance Criteria |
 | --- | --- | --- |
-| **F-15** | **Themes & Page Darkening** | Light, Dark, and Follow System themes. Optional **Darken Light Pages** toggle when in dark mode. Optional calm New Tab backdrop (solid color, subtle gradient, or user-chosen image). |
-| **F-16** | **Passwords & Passkeys** | Integration with Android **Credential Manager API** so system password managers (Google Password Manager, Bitwarden, 1Password, etc.) and passkeys work natively under focused fields—never auto-filling without user action. |
-| **F-17** | **Per-Site Controls** | Per-site zoom level, desktop site mode toggle, JavaScript toggle, Shield toggle, Curtain hidden selector list, and optional custom per-site CSS snippet. |
-| **F-18** | **Tab Groups & Auto-Close** | Collapsible named tab groups inside a Space, plus optional auto-close policy for stale non-pinned tabs (Never / 1 day / 7 days / 30 days). |
-| **F-19** | **Tablet / Foldable Split View** | On screens with width `>= 600dp` (tablets/foldables in landscape), allow placing two tabs side by side with a draggable divider and focus indicator. |
-| **F-20** | **Local Backup / Export** | Export/import bookmarks, spaces, pins, and hidden-element CSS rules as a portable local JSON file (no server involved). |
+| **P2-1** | **Pin folders & nested bookmarks** | Pinned shortcuts can belong to a folder path up to 3 levels (`FolderPath`), grouped on New Tab and editable via long-press; bookmarks support nested folders up to 3 levels. |
+| **P2-2** | **Omnibox commands & shortcuts** | `/` commands: `/private`, `/reader`, `/hide`, `/history`, `/bookmarks`, `/downloads`, `/settings`, `/clear` with suggestions; site shortcuts such as `yt `, `w `, `g `, `ddg `, `gh ` search the query. Unknown commands show a calm error. |
+| **P2-3** | **Enhanced local backup & folder sync** | Backup format v2 includes spaces, non-private tabs, bookmarks, site settings, hidden elements, pinned tabs and preferences; explicitly never private tabs. Optional SAF folder sync writes/reads `cobweb-backup.json` in a user-picked tree with persisted permission; UI shows last sync and folder label. |
+| **P2-4** | **Download notifications & offline pages** | Downloads routed to Android `DownloadManager`; notification progress via `POST_NOTIFICATIONS` (requested only when a download starts) with pause/resume/retry/completion states; in-app Downloads list; open downloads with `FileProvider`/DownloadManager URI. Save Page for Offline captures HTML (size-capped) into app files, listed and openable offline; metadata in `offline_pages`. |
+| **P2-5** | **Accessibility & adaptive layout** | WCAG ≥ 4.5:1 tokens; `48.dp` targets; TalkBack descriptions; Reader themes Light `#FAFAFB` / Sepia `#F4EFE6` / Dark `#141416`, high contrast, 85–150% scale, `640.dp` column, serif/sans, `Aa` popover, `1.6` line-height; darken pages option; system font scaling; tablet Split View for two tabs on wide screens with safe fallback. |
+| **P2-6** | **One-handed gestures & pull-to-refresh** | Pill swipe left/right switches tabs (`onPillSwipe`, subtle haptics), swipe up opens Tab Switcher; safe pull-to-refresh only when enabled and page is at top, without consuming horizontal/tap gestures. |
+
+### Retained Baseline Features
+
+- Bottom omnibox pill with HTTPS-first, Space dot, progress hairline, scroll compact.
+- Spaces with muted accents, create/delete/switch; pinned tiles with letter-badge fallback.
+- Tab switcher Grid / Large Cards, tab search, What's Playing, Normal/Private segments, Spaces entry, + New Tab.
+- Shield network-layer host-suffix blocker (bundled + updatable list), per-site toggle, default on.
+- Reading Mode using bundled Readability.js; Find on Page; Picture-in-Picture with optional auto-PiP.
+- Library with bookmarks, searchable history, downloads; local-only data.
+- Settings grouped in seven concise sections; themes; darken pages; new-tab backdrop.
+- Passwords/passkeys delegated to Android Credential Manager / Autofill.
 
 ---
 
 ## 6. Privacy & Data Guarantees
 
-| Data Category | Storage Location | Leaves Device? |
+| Data | Storage | Leaves device? |
 | --- | --- | --- |
-| History, Bookmarks, Spaces, Tabs | App-private Room SQLite database | Never |
-| Hidden Elements (`Curtain` CSS) | App-private Room SQLite database | Never |
-| Cookies & Site Data | WebView store (cleared on demand / per private session) | Only to the owning website |
-| Passwords & Passkeys | Delegated to Android Credential Manager / OS autofill | Never stored in plaintext by app |
-| Search Suggestions | Off by default | Only to selected search engine when enabled |
-| Analytics / Telemetry | Not collected | Never |
+| History, bookmarks, Spaces, non-private tabs, hidden elements, offline metadata, site settings | App-private Room SQLite v2 (`cobweb.db`) | Never |
+| Private tabs, private session state | ViewModel memory only | Never |
+| Preferences incl. sync folder URI, shield cache metadata | App-private DataStore | Never (except via user-exported backup) |
+| Offline snapshots / thumbnails / favicons | App-private filesDir | Never (excluded from OS backup) |
+| Shield blocklist cache | App-private file, bundled fallback | Refreshed over HTTPS from configured URL on command/weekly Wi-Fi only |
+| Cookies & site data | Android System WebView (private tabs isolated/no-cache where supported, purged on close) | Only to owning site |
+| HTTP opt-in confirmation | Native interstitial; confirmed HTTP URL handed to external browser | Explicit user action only |
+| Passwords/passkeys | Android Credential Manager / OS Autofill | Never stored by Cobweb |
+| Search suggestions | Off by default; never in Private tabs | Only to selected engine if user enables |
+| Analytics / telemetry / crash reporting | Not collected | Never |
+| OS cloud backup | Excluded by `backup_rules` and `data_extraction_rules` | Never |
+
+Backup export/import v2 and optional SAF folder sync are entirely user-initiated; sync writes only a local `cobweb-backup.json` into the chosen document tree and never uploads anywhere.
 
 ---
 
 ## 7. Release Acceptance & Quality Targets
 
-- **Cold launch to interactive omnibox:** Fast enough to feel instantaneous on mid-range Android devices (no heavy database/filter-list blocking on main thread).
-- **APK footprint:** Lean native Android build using System WebView (target no bundled Chromium binary).
-- **Memory discipline:** Only active tab (plus at most 1–2 warm recent tabs) holds a live `WebView`; sleeping tabs must release WebView memory cleanly.
-- **Zero-crash core flows:** All edge cases handled gracefully (offline/no-network error page, SSL warnings, `intent://` / `tel:` / `mailto:` external app links, file uploads via `onShowFileChooser`, camera/location permission prompts tied to WebView origins).
-- **Play-safe / sideload-safe:** Signed release APK/AAB works on Android 9+ (`minSdk 28`) through latest Android release.
+- `testDebugUnitTest` passes all unit tests (URL sanitizer, commands, folder paths, backup, shield, curtain, classifier, suggestions).
+- `assembleDebug` and signed R8 release `assembleRelease` succeed with resource shrinking.
+- Manifest contains `usesCleartextTraffic="false"`, backup rules, `POST_NOTIFICATIONS`, FileProvider; APK contains `page_bridge.js`, `curtain_*.js`, `readability.js`, blocklist fallback, `ic_stat_cobweb`.
+- Room v2 migration explicit; no destructive fallback in source.
+- Cold start, sheets, private flow, downloads, and device-level WebView behaviour remain to be verified on physical device/emulator when available; verification here is JVM tests + assembly + signature + static review, documented in `docs/BUILD_REPORT.md`.
+- Release version `1.1.0` (versionCode `2`) installed as update over v1.0.0 using the same signing key; `FLAG_SECURE`, WebView settings, and Room migration preserve existing user data non-destructively.

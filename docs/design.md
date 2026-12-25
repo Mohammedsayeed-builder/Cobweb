@@ -1,136 +1,158 @@
 # Design System & UI/UX Specification (`design.md`)
 
-**Project:** `Cobweb` — Quiet, Minimal Android Browser  
-**Design North Star:** *Nothing in the way.* The browser chrome should fade into the background so the webpage owns 90%+ of the screen, echoing the calm visual restraint of **Search** (macOS & iPhone beta).
+**Project:** `Cobweb` — Quiet, Minimal Android Browser · **Version:** v1.1.0  
+**Design North Star:** *Nothing in the way.* The web page is the hero; chrome stays calm, sparse, and within thumb reach. Source spec: `docs/requirements/Design.md`.
 
 ---
 
 ## 1. Visual Philosophy
 
-- **Tool, not a billboard:** Zero promotional badges, zero loud gradients, zero floating chat bubbles, zero cluttered top toolbars.
-- **Content-first framing:** Full edge-to-edge rendering. System status bar matches the page's top edge cleanly (or subtle neutral surface on Start/Library screens).
-- **One-handed reach:** Primary navigation lives in a single **floating bottom pill** within thumb reach.
-- **Calm color hierarchy:** Neutral monochrome chrome; color appears **only** from (a) webpage favicons/content, (b) the user's selected **Space accent color**, and (c) semantic status dots (private mode, shield warning).
+- **Tool, not a billboard:** Zero promotional badges, zero feeds, zero AI sidebars, zero decorative gradients or heavy shadows.
+- **Content-first framing:** Full edge-to-edge WebView rendering. Chrome is reduced to a single floating bottom pill and transient sheets.
+- **One-handed reach:** Primary controls — Site Card, tab switcher, overflow menu — live inside the `52.dp` `BottomOmniboxPill`. New Tab adds a quiet Spaces row directly above it.
+- **Calm hierarchy:** Neutral surfaces + one hairline + one accent. Colour appears only through user Space accents, webpage content, and semantic status (Private `#A78BFA`, danger, success).
+- **Honest state:** Private mode, Shield blocking, Curtain rules, and background audio are indicated subtly and truthfully, never loudly.
+- **Static, fast new tab:** New-tab backdrops are static (drawn once) to avoid battery cost.
 
 ---
 
-## 2. Color Tokens (WCAG >= 4.5:1 Contrast)
+## 2. Colour Tokens (WCAG ≥ 4.5:1)
 
-Mirror Search's paired light/dark design system (`Design.swift`) using semantic Compose tokens rather than hard-coded hex values inside composables.
+Implemented as `CobwebColors` in `ui/theme/Color.kt` and supplied via `LocalCobwebColors` / `cobwebPalette`. Composables never hard-code hex values.
 
-| Token | Light Mode | Dark Mode | Usage |
-| --- | --- | --- | --- |
-| `canvas` | `#FAFAFA` | `#111113` | App background behind New Tab, Switcher, Settings |
-| `surface` | `#FFFFFF` | `#1B1B1F` | Bottom pill, sheets, modals, cards |
-| `surfaceElevated` | `#F2F2F5` | `#25252B` | Pressed states, search input wells, segmented toggles |
-| `hairline` | `#E4E4E8` | `#2E2E36` | Subtle 1dp dividers, card outlines |
-| `textPrimary` | `#141417` | `#F4F4F6` | Page titles, URL domain, primary buttons |
-| `textSecondary` | `#63636B` | `#9E9EA8` | Subtitles, inactive labels, timestamps, placeholders |
-| `textDisabled` | `#A0A0AA` | `#5F5F69` | Disabled controls |
-| `danger` | `#D93025` | `#FF6B63` | SSL warning, destructive clear history / delete actions |
-| `privateBg` | `#1E1B29` | `#12101A` | Subtle deep-plum chrome shift in Private tabs |
-| `privateAccent` | `#A78BFA` | `#C4B5FD` | Private indicator dot & pill ring |
+| Token | Light | Dark | Private | Usage |
+| :--- | :--- | :--- | :--- | :--- |
+| `canvas` | `#FAFAFB` | `#111113` | `#141219` | Screen background & sheet base |
+| `surface` | `#FFFFFF` | `#1A1A1E` | `#1D1926` | Omnibox pill, cards, grouped rows |
+| `surfaceElevated` | `#F2F2F5` | `#232329` | `#262033` | Active tab tint, chips, segmented controls |
+| `hairline` | `#E4E4E8` | `#2A2A32` | `#352D46` | `1.dp` borders and subtle dividers |
+| `textPrimary` | `#141417` | `#F4F4F6` | `#F5F2FA` | Titles, active domain, primary body |
+| `textSecondary` | `#63636B` | `#9E9EA8` | `#A99FBD` | URLs, metadata, helper labels |
+| `textMuted` | `#8E8E98` | `#6E6E78` | `#7A7090` | Placeholders, disabled icons |
+| `accent` | `#18181B` | `#F4F4F6` | `#A78BFA` | Focused outline, primary actions, toggles |
+| `danger` | `#DC2626` | `#F87171` | `#F87171` | Destructive actions, TLS error interstitial |
+| `success` | `#16A34A` | `#4ADE80` | `#4ADE80` | Verified HTTPS, saved confirmations |
 
-### Space Accent Palette (User-Selectable)
-Keep hues muted and refined — never harsh neon:
-- **Slate** (`#64748B`), **Ocean** (`#3B82F6`), **Sage** (`#10B981`), **Amber** (`#D97706`), **Rose** (`#E11D48`), **Indigo** (`#6366F1`), **Stone** (`#78716C`).
-- Always apply Space accents subtly: small active Space dot, pinned-row tint at 8–12% alpha, or thin 1.5dp pill indicator.
+**Space accent palette** (dots, left bars, faint tinted pills only): Graphite `#52525B`, Indigo `#6366F1`, Cobalt `#2563EB`, Teal `#0D9488`, Sage `#16A34A`, Amber `#D97706`, Coral `#E11D48`, Plum `#7C3AED`. Default active Space accent: Indigo. `SpaceAccents.entries` exposes the eight selectable pairs.
 
----
-
-## 3. Typography & Spacing
-
-Use the clean system sans-serif (**Roboto / Variable System Font**) for zero APK font bloat.
-
-- **Page / Sheet Title:** `20sp`, SemiBold (`600`), tight tracking (`-0.3sp`)
-- **Omnibox Domain (resting):** `15sp`, Medium (`500`), single line, ellipsized cleanly
-- **Omnibox Editing Input:** `15sp`, Regular (`400`)
-- **Body / Settings Row:** `15sp`, Regular (`400`)
-- **Caption / Meta / Tab Subtitle:** `12sp`, Regular (`400`)
-- **Reader Mode Title:** `26sp`, Bold (`700`), line height `32sp`
-- **Reader Mode Body:** `17sp` (user-adjustable `14sp–24sp`), line height `1.6x`, serif/sans toggle, max content width `65ch` on tablets
-
-### Spacing Scale (`4dp` grid)
-- Screen horizontal padding: `16dp`
-- Bottom pill outer horizontal margin: `12dp`, bottom margin: `10dp + navigationBarInset`
-- Corner radii:
-  - Bottom omnibox pill: `28dp` (full capsule)
-  - Modal bottom sheets: `24dp` top corners
-  - Tab preview cards: `16dp`
-  - Pinned shortcut tiles: `14dp`
-  - Buttons / chips: `12dp` or capsule
+**Private mode:** Entire theme shifts to the deep-plum palette with lavender `#A78BFA` accent. The active private tab is never confusable with normal browsing.
 
 ---
 
-## 4. Core Screen Layouts
+## 3. Typography (`CobwebText`)
 
-### 4.1 Browser Screen (Primary)
-- **Viewport:** `WebView` occupies `100%` of the frame behind transparent/edge-to-edge bars.
-- **Top loading indicator:** Ultra-thin `2dp` progress bar along the top edge (or subtle fill inside the bottom pill) — fades out smoothly on `100%`.
-- **Bottom Omnibox Pill (`56dp` height):**
-  - Left: **Site Shield / Lock icon** (opens Site Card sheet)
-  - Center: **Domain name** when resting (e.g., `wikipedia.org`); expands into full editable URL/search bar when tapped. Subtle Space color dot or Private badge.
-  - Right: **Tab count badge** (rounded square showing open tab count, taps open Tab Switcher) + **More (`⋮`)** icon (or compact overflow menu).
-- **Scroll collapse behavior:** On downward scroll, gracefully shrink/tuck the pill to a slim floating bar (`36dp` height) or translate offscreen so the article breathes; restore immediately on slight upward scroll or tap.
-- **Keyboard open:** Omnibox docks smoothly right above the IME (`imePadding()`) with quick-insert URL tokens (`.`, `/`, `.com`, paste-and-go) and live filtered suggestion rows stacked directly above the bar (bottom-up order so the best match is nearest the thumb).
+System sans-serif (`FontFamily.SansSerif`); `FontFamily.Serif` is reserved for Reader Mode.
 
-### 4.2 Tab Switcher Sheet (Search iPhone Beta Style)
-Opened by tapping the tab count pill or swiping up on the bottom pill.
-- **Top / Header inside sheet:** View mode toggle (**Grid 2-col** vs. **Large Cards**) + **Search open tabs** filter icon + **Private toggle**.
-- **Pinned Shortcuts Row:** Compact horizontal row of pinned icons/letter badges for the active Space (`48dp × 48dp` rounded squares with subtle Space tint). If a site has no favicon, show its clean uppercase first letter (Search's signature fallback).
-- **Active Tabs Area:**
-  - **Grid Mode:** 2-column cards (`aspectRatio 0.72f`) with cached page snapshot, crisp `1dp` hairline border (`2dp` accent ring on active tab), bottom title strip + small favicon + subtle `×` close button. Sleeping tabs show a soft moon/pause glyph and slightly muted opacity.
-  - **Large Cards Mode:** Horizontal paged carousel or tall vertical stack for comfortable previewing.
-- **Bottom Space Bar:** Horizontal pill strip of Space names with small colored dots + `+` button to create a new Space + prominent **`+ New Tab`** button.
+| Role | Size / Line height | Weight | Tracking | Usage |
+| :--- | :--- | :--- | :--- | :--- |
+| `displayTitle` | `24sp / 30sp` | SemiBold 600 | `-0.4sp` | Settings / Library / Spaces headers |
+| `pageTitle` | `16sp / 22sp` | Medium 500 | `-0.2sp` | Sheet titles, Reader header |
+| `omniboxDomain` | `15sp / 20sp` | Medium 500 | `-0.1sp` | Idle `BottomOmniboxPill` domain |
+| `rowTitle` | `15sp / 20sp` | Normal 400 | `0sp` | Tab titles, bookmarks, settings rows |
+| `rowSubtitle` | `12sp / 16sp` | Normal 400 | `0sp` | Full URL, timestamps, helper text |
+| `sectionLabel` | `11sp / 14sp` | SemiBold 600 | `+0.6sp` | Uppercase group headers |
+| `badgeCount` | `11sp / 12sp` | SemiBold 600 | `0sp` | Tab count badge, Shield / Curtain counters |
 
-### 4.3 Site Card Sheet (Tapping Lock / Shield Icon)
-Compact rounded modal sheet (~45% max height):
-- Header: Favicon, clean domain name, full URL preview, security status (`Connection is secure` / `Not secure`).
-- Primary Toggles (clean 2-column or tight list):
-  - **Shield (Ads & Trackers):** Toggle + subtle blocked count (e.g., `12 blocked`)
-  - **Desktop Site:** Toggle
-  - **Reading Mode:** One-tap action (disabled if page isn't an article)
-  - **Hide Element (Curtain):** Launches interactive element zapper mode
-  - **Keep Awake:** Prevent tab sleeping
-- Secondary row: **Hidden elements count** (tap to view/reset), **Page Zoom** (`-` `100%` `+`), **Copy URL**, **Share**, **Find on Page**.
-
-### 4.4 Curtain ("Hide Anything") Overlay
-- Page remains visible and dimmed slightly at edges.
-- Tapping any DOM element highlights it with a crisp `2dp` indigo/accent dashed border and faint tint.
-- A slim floating bottom bar appears: `Hide this element?` with **Cancel**, **Undo**, and **Hide** primary button.
-- After hiding, a brief toast/snackbar confirms: `Hidden on [domain] · Undo`.
-
-### 4.5 New Tab / Start Screen
-- Deliberately quiet: `canvas` background (or user-selected soft solid/gradient/photo).
-- Centered/bottom-friendly grid of **Pinned shortcuts** (max 4 columns) for the current Space.
-- Zero news headlines, zero trending search suggestions, zero ads.
-
-### 4.6 Reading Mode Overlay
-- Fullscreen distraction-free sheet displaying clean parsed title, optional author/site meta, and readable body prose.
-- Top/bottom minimal controls that auto-hide on scroll: **Back to Webpage**, **Aa** typography sheet (Light / Sepia / Dark, Sans / Serif, font size slider).
-
-### 4.7 Settings Screen
-Grouped clean list (iOS/Search-inspired hairline rows, not heavy cards):
-- **General:** Default Search Engine, Search Suggestions (Off by default), HTTPS-First, Auto-close inactive tabs, Sleeping tab timeout
-- **Privacy & Shield:** Shield global default, Clear browsing data, Private tab screenshot protection
-- **Appearance:** Theme (System / Light / Dark), Darken light pages in dark mode, Tab switcher style (Grid / Large Cards), New Tab backdrop
-- **Advanced:** Manage Spaces, Per-site settings, Export / Import local backup, About & Open Source Licenses
+Text scales naturally with Android font scale; fixed row heights are avoided where content can grow, and omnibox text is single-line ellipsized.
 
 ---
 
-## 5. Motion & Haptics
+## 4. Spacing, Shape & Elevation
 
-- **Snappy, quiet physics:** Use crisp damped springs (`stiffness = 500f`, `dampingRatio = 0.85f`) or `200ms–250ms` cubic ease-out transitions. Avoid bouncy or playful animations.
-- **Tactile feedback (subtle):**
-  - `HapticFeedbackType.TextHandleMove` when switching Spaces by swiping the bottom pill.
-  - `HapticFeedbackType.LongPress` when entering Curtain element picker or dragging to reorder pinned tiles.
-- **Shared element feel:** Tab Switcher opens smoothly from the bottom pill with gentle fade + scale (`0.96 -> 1.0`).
+- **Grid:** `4.dp` / `8.dp` base; screen horizontal padding `16.dp`; section gap `24.dp`; card grid gap `12.dp`; row padding `12.dp` vertical / `16.dp` horizontal.
+- **Minimum touch target:** `48.dp × 48.dp` for every tappable control (even when the visual glyph is `18–24.dp`).
+- **Radii (`CobwebShapes`):**
+  - `BottomOmniboxPill`: full capsule (`28.dp`).
+  - Bottom sheets: `24.dp` top corners.
+  - Tab cards / grouped containers: `16.dp`.
+  - Pinned tiles / favicon squares / badges: `12.dp`.
+  - Action chips / segmented pills: `10.dp`.
+- **Elevation:** Flat `surface` with `1.dp hairline` border preferred over drop shadows. Bottom pill uses frosted `surface.copy(alpha = 0.88f)` glass feel with crisp opaque fallback via `frosted()`.
 
 ---
 
-## 6. Accessibility Checklist
+## 5. Screen Specifications
 
-- Minimum interactive touch target: `48dp × 48dp` on all buttons, pill icons, and close controls (even when the visual icon is `20dp–24dp`).
-- Content descriptions (`Modifier.semantics`) on lock icon, tab count badge, close buttons, Space dots, and sleeping-tab indicator.
-- Support Android dynamic font scaling without clipping omnibox text or overflowing Settings rows.
-- Maintain `>= 4.5:1` contrast in both Light and Dark themes, including Private Mode purple surfaces.
+### 5.1 Browser Screen & `BottomOmniboxPill`
+- **Viewport:** Full-bleed `WebView` behind transparent system bars.
+- **Idle pill:** Height `52.dp`, horizontal margin `12.dp`, bottom padding `8.dp + navigationBars`.
+  - **Left:** Site status / Shield icon in a `40.dp` visual zone with `48.dp` hit slop; `5.dp` semantic dot when trackers were blocked on this host or Curtain rules are active. Opens `SiteCardSheet`.
+  - **Center:** Domain-only host label (`wikipedia.org`), never scheme, path, or query. Private tab shows small incognito glyph. Tap expands to editing.
+  - **Right 1:** Tab count badge in a crisp `22.dp` rounded-square outline (`1.5.dp` stroke) with active Space count (`1–99` or `∞`). Opens `TabSwitcherSheet`.
+  - **Right 2:** Overflow menu (`···`) → Reader Mode, Hide Element (Curtain), Share, Find on Page, Bookmark, Downloads, Settings.
+- **Progress:** `2.dp` `LinearProgressIndicator` tucked along the very top inner edge of the pill.
+- **Scroll behaviour:** Slides/compacts on downward scroll; restores on upward scroll; toggled via `pillCollapsed`.
+- **Gestures:** Swipe left/right switches tabs in the current Space (`onPillSwipe` + subtle haptic tick on tick/handoff); swipe up opens `TabSwitcherSheet`; pull-to-refresh only when enabled and `WebView` is at scroll top (non-consuming gesture).
+- **Editing state:** Rises above IME (`imePadding()`), expands full width with clear (`×`). Suggestions: local first (open tabs → bookmarks → history → `/commands`), separated by hairlines. Remote search suggestions appear only when `suggestionsEnabled` is on and **never** in Private tabs. `/` commands and `yt `/`w ` shortcuts are recognised via `OmniboxCommands`.
+
+### 5.2 `NewTabScreen`
+- **Backdrop:** Solid `canvas` (default), soft static gradient, or optional mural keyed by `newTabBackdrop`, drawn once with gentle vignette.
+- **Breathing room:** Intentional upper whitespace; quiet `WebLogo` / Space label in muted ink.
+- **Pinned shortcuts:** Up to 4-column grid of `PinnedTile`s (`56.dp` rounded squares, `16.dp` radius, favicon or monochrome letter badge + 1-line title). Supports **pin folders** (compact `2×2` preview grid, folder name, tap folder to open) and up to 3 folder levels. Long-press a tile edits its folder / unpins; no trend lists, news, or ads.
+- **Spaces row:** Quiet horizontal row of Space pills above the bottom omnibox to switch Space in one thumb tap.
+- **Zero results:** Calm single-line empty state.
+
+### 5.3 `TabSwitcherSheet`
+- **Header:** Active Space name (tap opens `SpacesSheet`), **What's Playing** row when audio/video is active (tap to switch, pause control), and search icon that expands the in-sheet filter with fixed scroll spacer.
+- **Content:** Grid (2-column default) or Compact List via `tabViewMode`. Cards use `16.dp` radius and `1.dp` hairline; active tab uses Space accent border. Sleeping tabs are slightly dimmed with a moon glyph. Private tabs are never thumbnailed. Each card has favicon, truncated title, close (`×`).
+- **Bottom bar (single row):** Spaces icon · `Normal | Private` segmented toggle · `+ New Tab` primary pill. Swipe up from omnibox opens this sheet; private segment opens a new private tab.
+
+### 5.4 `SiteCardSheet` & `CurtainRulesSheet`
+- **Header:** Favicon, domain (`pageTitle`), full URL preview, connection pill (`Private · HTTPS`, `Secure · HTTPS`, or `Not secure`). Action chips: `Reload`, `Bookmark`, `Desktop`, `Share`.
+- **Privacy group:** Shield toggle with per-tab blocked count (`"Blocked N trackers on this site"`), JavaScript toggle, **Cookies & Storage** row showing per-host cookie names with one-tap `Clear site` (private tabs show empty state and refuse clearing persisted data).
+- **Appearance & Tools group:** Zoom stepper (`− 100% +`), Reader Mode row, Curtain row (rule count badge opens `CurtainRulesSheet` with rule toggles, remove, custom CSS), Keep Site Awake toggle, Find on Page, Save Page Offline.
+- **Private behaviour:** Site settings and Curtain controls are transient/applied only to the private tab; persisted rules, cookies and caches are never read or written.
+
+### 5.5 `Curtain` ("Hide Anything")
+- Interactive picker highlights tapped DOM candidates via dashed indigo (Space/Indigo `#6366F1`) overlay and floating `CurtainBar` with terse prompt and `Cancel`/`Hide` actions.
+- After a tap, previews the sanitized selector briefly, hides it, and shows a single **Undo** snackbar (`"Hidden on this site · Undo"`). Undo restores the element and removes the rule. Rules can be toggled or deleted later in `CurtainRulesSheet`; custom CSS is sanitized and capped.
+
+### 5.6 `LibraryContainer` (Bookmarks | History | Downloads)
+- Unified sheet with segmented tabs `Bookmarks` · `History` · `Downloads`, instant search bar beneath, and calm single-line empty states.
+- **History** includes an `Archived Tabs` filter chip (auto-archived idle tabs kept for 30 days; restore/delete/clear).
+- **Downloads** rows show live progress, pause/resume/retry/delete, and open via `FileProvider`/`DownloadManager`. Offline saved pages appear as a filter/action and open inside Cobweb.
+- **Bookmarks** support nested folders up to 3 levels (`FolderPath`), move/edit folder, delete, and open.
+
+### 5.7 `ReaderOverlay`
+- Fullscreen reader with exact themes: **Light `#FAFAFB`**, **Sepia `#F4EFE6`**, **Dark `#141416`**, plus high-contrast option.
+- Centered column max width `640.dp`, `20.dp` phone padding, serif/sans toggle, `1.6×` line height, scale `85%–150%`.
+- Compact `Aa` popover for theme, serif toggle, high contrast, and scale slider; minimal top bar with Back to Webpage.
+
+### 5.8 `SettingsScreen`
+Seven grouped sections using `SectionLabel` + grouped rounded containers:
+1. `GENERAL` — New Tab backdrop, pull-to-refresh, auto-PiP.
+2. `SEARCH` — default search engine (DuckDuckGo, Google, Brave, Kagi, custom HTTPS template), suggestions off by default, custom template editor.
+3. `PRIVACY & SHIELD` — Shield default, block third-party cookies, Shield list status + manual HTTPS update + custom list URL, private screenshot protection, clear history, clear private session data.
+4. `TABS` — sleeping timeout, auto-close days, tab view style, Manage Spaces.
+5. `APPEARANCE` — theme (System / Light / Dark) and darken web pages option.
+6. `DATA & BACKUP` — export/import v2 local JSON backup, choose sync folder (SAF), sync now, restore from sync folder, last sync timestamp.
+7. `ABOUT` — version (`BuildConfig.VERSION_NAME`), open-source licenses/attribution.
+
+### 5.9 `SpacesSheet`
+- Header, one-line subtitle, list of Spaces with colour dot, tab count, active check, delete (when >1 Space), then `NEW SPACE` name field, an 8-accent swatch grid (`48.dp` targets), and `Create Space` primary pill.
+
+### 5.10 Overlays
+- **Fullscreen spoofing hint:** A subtle overlay pill at the top/safe area — `"Swipe down or press Back to exit fullscreen"` — shown for ~3 seconds when a page enters fullscreen video and dismissible/auto-exiting through Back/down gesture.
+- **HTTP opt-in interstitial:** Calm sheet explaining HTTPS failed, with `Open over HTTP` (delegates confirmed HTTP URL to external browser via `ACTION_VIEW`) and `Cancel`.
+- **SSL error interstitial:** Native blocking sheet; SSL errors are never proceeded.
+- **Link Peek sheet:** Long-press link preview showing URL/domain with `Open in Tab` and `Close` — Entering a tab uses the link cleanly; no accidental load.
+
+---
+
+## 6. Motion & Haptics
+
+- Short, crisp transitions (`150–220ms`) with cubic `FastOutSlowIn`-style ease; no bouncy animations.
+- Haptic feedback: subtle tick/handoff when switching tabs via pill swipe, light haptic on Curtain enter/confirm and long-press actions; tab-close undo uses `TextHandleMove`-class light feedback where available. Haptics respect system settings.
+- Sheet enter/exit is a gentle fade + subtle vertical slide; tab cards fade on close and undo restore.
+
+---
+
+## 7. Accessibility Checklist
+
+- All interactive controls have a `48.dp` minimum hit target.
+- Content descriptions on status/shield icon, tab count badge, close buttons, Space dots, sleeping indicator, What's Playing pause, and color swatches.
+- Semantic roles (`Role.Button`, `Role.Tab`, etc.) and selectable/checked state where applicable.
+- WCAG ≥ 4.5:1 contrast for all text, including Private palette and Reader themes.
+- Font scaling supported; rows use `heightIn(min = ...)`, titles truncate/ellipsize, and Reader supports explicit `85%–150%` scaling plus high contrast.
+- Darken web pages option uses WebKit algorithmic darkening only when supported; no JS injection.
+- Reduce-motion respect: transitions are short and non-essential animations are minimal.

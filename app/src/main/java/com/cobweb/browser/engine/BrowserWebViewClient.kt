@@ -15,6 +15,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.cobweb.browser.curtain.CurtainManager
 import com.cobweb.browser.search.UrlClassifier
+import com.cobweb.browser.search.UrlSanitizer
 import com.cobweb.browser.shield.ShieldEngine
 import java.io.ByteArrayInputStream
 import java.net.URLEncoder
@@ -23,15 +24,16 @@ class BrowserWebViewClient(
     private val tabId: String,
     private val shieldEngine: ShieldEngine,
     private val events: BrowserEvents,
-    private val isShieldEnabled: () -> Boolean,
-    private val curtainCss: () -> String,
-    private val allowHttp: () -> Boolean = { false },
+    private val isShieldEnabled: (String) -> Boolean,
+    private val curtainCss: (String) -> String,
+    private val bridgeScript: String = "",
+    private val allowHttp: (String) -> Boolean = { false },
     private val initialScrollY: Int = 0,
     private val assetLoader: WebViewAssetLoader? = null
 ) : WebViewClient() {
 
     private var pendingScrollY = initialScrollY
-    private var curtainScript: ScriptHandler? = null
+    private var injectedScript: ScriptHandler? = null
     private val emptyResponse = WebResourceResponse(
         "text/plain", "utf-8", ByteArrayInputStream(ByteArray(0))
     )
@@ -42,7 +44,7 @@ class BrowserWebViewClient(
             return assetLoader?.shouldInterceptRequest(request.url) ?: super.shouldInterceptRequest(view, request)
         }
         if (host == null || request.isForMainFrame) return super.shouldInterceptRequest(view, request)
-        if (shieldEngine.shouldBlock(host, false, isShieldEnabled())) {
+        if (shieldEngine.shouldBlock(host, false, isShieldEnabled(UrlClassifier.normalizeHost(host)))) {
             events.onShieldBlocked(tabId, host)
             return emptyResponse
         }
@@ -50,15 +52,23 @@ class BrowserWebViewClient(
     }
 
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-        val uri = request.url
-        val scheme = uri.scheme?.lowercase() ?: return false
+        val raw = request.url.toString()
+        val scheme = request.url.scheme?.lowercase() ?: return false
         if (scheme == "http" || scheme == "https") {
-            if (scheme == "http" && !allowHttp()) {
-                view.loadUrl(UrlClassifier.upgradeToHttps(uri.toString()))
+            val sanitized = UrlSanitizer.sanitize(raw)
+            if (sanitized != raw) {
+                view.loadUrl(sanitized)
+                return true
+            }
+            if (scheme == "http" && !allowHttp(UrlClassifier.normalizeHost(request.url.host))) {
+                val upgraded = UrlClassifier.upgradeToHttps(sanitized)
+                events.onHttpUpgraded(tabId, sanitized)
+                view.loadUrl(upgraded)
                 return true
             }
             return false
         }
+        val uri = request.url
         val intent = when (scheme) {
             "tel" -> Intent(Intent.ACTION_DIAL, uri)
             "mailto" -> Intent(Intent.ACTION_SENDTO, uri)
@@ -95,15 +105,15 @@ class BrowserWebViewClient(
         }
     }
 
+    /** Re-registers the Curtain CSS + bridge script for this tab, applying it immediately. */
     fun applyCurtain(view: WebView) {
-        val script = CurtainManager.documentStartScript(curtainCss())
+        val host = runCatching { view.url?.let { Uri.parse(it).host } }.getOrNull().orEmpty()
+        val script = CurtainManager.documentStartScript(curtainCss(UrlClassifier.normalizeHost(host))) +
+            if (bridgeScript.isNotBlank()) "\n" + bridgeScript else ""
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            // Re-register instead of accumulating one document-start script per update.
-            curtainScript?.let { handler ->
-                runCatching { handler.remove() }
-            }
+            injectedScript?.let { handler -> runCatching { handler.remove() } }
             runCatching {
-                curtainScript = WebViewCompat.addDocumentStartJavaScript(view, script, setOf("*"))
+                injectedScript = WebViewCompat.addDocumentStartJavaScript(view, script, setOf("*"))
             }
         }
         runCatching { view.evaluateJavascript(script, null) }
@@ -118,8 +128,11 @@ class BrowserWebViewClient(
     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
         super.onReceivedError(view, request, error)
         if (request.isForMainFrame && error.errorCode != -1) {
-            val encoded = URLEncoder.encode(request.url.toString(), "UTF-8")
-            view.loadUrl("https://appassets.androidplatform.net/assets/error.html?url=$encoded")
+            val handled = events.onMainFrameFailed(tabId, request.url.toString())
+            if (!handled) {
+                val encoded = URLEncoder.encode(request.url.toString(), "UTF-8")
+                view.loadUrl("https://appassets.androidplatform.net/assets/error.html?url=$encoded")
+            }
         }
     }
 }

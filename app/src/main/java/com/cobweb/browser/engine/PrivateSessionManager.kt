@@ -15,11 +15,11 @@ import kotlinx.coroutines.withContext
  * Private session isolation on Android System WebView.
  *
  * When WebView supports `MULTI_PROFILE`, private tabs are attached to a
- * dedicated `ProfileStore` profile with separate cookies and storage. On older
+ * dedicated ephemeral profile with separate cookies and storage. On older
  * WebView versions we fall back to non-persistent WebSettings, no cache/form
- * data, and wipe cookies + storage on private session exit. `FLAG_SECURE`,
- * history exclusion and suggestion suppression are handled by the Activity and
- * ViewModel.
+ * data, and wipe cookies + storage on private session exit. Private tabs are
+ * memory-only (never written to Room), and the private profile is purged on
+ * startup, last private tab close, and app finish.
  */
 class PrivateSessionManager(private val context: Context) {
     val supportsMultiProfile: Boolean
@@ -55,15 +55,31 @@ class PrivateSessionManager(private val context: Context) {
     }
 
     suspend fun clearPrivateData() = withContext(Dispatchers.IO) {
-        runCatching {
-            if (supportsMultiProfile) {
+        var clearedProfile = false
+        if (supportsMultiProfile) {
+            clearedProfile = runCatching {
                 ProfileStore.getInstance().deleteProfile(profileName)
-            } else {
+                true
+            }.getOrDefault(false)
+        }
+        if (!supportsMultiProfile || !clearedProfile) {
+            runCatching {
                 CookieManager.getInstance().removeAllCookies(null)
                 CookieManager.getInstance().flush()
                 WebStorage.getInstance().deleteAllData()
                 WebViewDatabase.getInstance(context).clearFormData()
                 WebViewDatabase.getInstance(context).clearHttpAuthUsernamePassword()
+            }
+        }
+    }
+
+    /** Crash-recovery / cold-start purge so no private artifacts survive process death. */
+    suspend fun purgeOnStartup() {
+        if (!supportsMultiProfile) {
+            clearPrivateData()
+        } else {
+            withContext(Dispatchers.IO) {
+                runCatching { ProfileStore.getInstance().deleteProfile(profileName) }
             }
         }
     }
