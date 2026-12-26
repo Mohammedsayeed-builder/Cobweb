@@ -4,7 +4,7 @@
 > Repository: **`Mohammedsayeed-builder/Cobweb`** — <https://github.com/Mohammedsayeed-builder/Cobweb>
 > Current release: **v1.2.0** (`versionCode 3`) — <https://github.com/Mohammedsayeed-builder/Cobweb/releases/tag/v1.2.0>
 > Previous releases: **v1.1.0** (`versionCode 2`) — <https://github.com/Mohammedsayeed-builder/Cobweb/releases/tag/v1.1.0> · **v1.0.0** (`versionCode 1`) — <https://github.com/Mohammedsayeed-builder/Cobweb/releases/tag/v1.0.0>
-> Last synced: 2026-12-26 (UTC). v1.2.0 ships from `main` (commit/release id recorded in §9.3–9.4).
+> Last synced: 2026-12-26 (UTC). v1.2.0 ships from `main` (release commit `882b139`, release id `497970209`; see §9.3–9.4).
 
 ---
 
@@ -823,15 +823,15 @@ Requires JDK 17+ and Android SDK Platform 35 / build-tools 35.0.0.
 
 ### 9.4 Release assets (GitHub)
 
-Current release v1.2.0: <https://github.com/Mohammedsayeed-builder/Cobweb/releases/tag/v1.2.0> (release id and target commit recorded in the post-publication docs commit).
+Current release v1.2.0: <https://github.com/Mohammedsayeed-builder/Cobweb/releases/tag/v1.2.0> (release id `497970209`, target commit `882b139fa607724fac6b2c99c952a0ff22e1a84b`).
 
 | Asset | Size | SHA-256 / download |
 | --- | ---: | --- |
 | `cobweb-v1.2.0-release.apk` | 5,476,978 B | `b7166b930a5dbc3986a89a9cf1ba60d74cbf1969247d9101c04c9818383cbe7e` · <https://github.com/Mohammedsayeed-builder/Cobweb/releases/download/v1.2.0/cobweb-v1.2.0-release.apk> |
 | `cobweb-v1.2.0-debug.apk` | 58,074,027 B | `d6079addac34b8ef361a3484668ca7127a74922e21d252eb381da051bc5e504f` · <https://github.com/Mohammedsayeed-builder/Cobweb/releases/download/v1.2.0/cobweb-v1.2.0-debug.apk> |
 | `cobweb-v1.2.0-test-results.zip` | 21,725 B | `6adac9c3f5d558033aa5d6e3244e47e538177854d81015558db2a67745fbaf32` · <https://github.com/Mohammedsayeed-builder/Cobweb/releases/download/v1.2.0/cobweb-v1.2.0-test-results.zip> |
-| `cobweb-v1.2.0-docs.zip` | see `SHA256SUMS.txt` | <https://github.com/Mohammedsayeed-builder/Cobweb/releases/download/v1.2.0/cobweb-v1.2.0-docs.zip> |
-| `SHA256SUMS.txt` | see asset | <https://github.com/Mohammedsayeed-builder/Cobweb/releases/download/v1.2.0/SHA256SUMS.txt> |
+| `cobweb-v1.2.0-docs.zip` | 131,811 B | `cd729e5a96e842019a8d935b3973f9f3ee748a8433b0deeb22a27d04b05744d7` · <https://github.com/Mohammedsayeed-builder/Cobweb/releases/download/v1.2.0/cobweb-v1.2.0-docs.zip> |
+| `SHA256SUMS.txt` | 368 B | `3bd28ee570aadf2137c8339ca7193b8eee733689da4a6aaf0f6e5100f3f34652` · <https://github.com/Mohammedsayeed-builder/Cobweb/releases/download/v1.2.0/SHA256SUMS.txt> |
 
 Previous release v1.1.0: <https://github.com/Mohammedsayeed-builder/Cobweb/releases/tag/v1.1.0> (release id `497331551`, target commit `580557c4c23a4ebc71479106711cdcc50745a46c`).
 
@@ -843,7 +843,7 @@ Previous release v1.1.0: <https://github.com/Mohammedsayeed-builder/Cobweb/relea
 | `cobweb-v1.1.0-docs.zip` | 77,935 B | `c3c97a2a1eb00dfa4406d4e513f5ee66783838e5b95caebce0fb72779536d7de` · <https://github.com/Mohammedsayeed-builder/Cobweb/releases/download/v1.1.0/cobweb-v1.1.0-docs.zip> |
 | `SHA256SUMS.txt` | 368 B | <https://github.com/Mohammedsayeed-builder/Cobweb/releases/download/v1.1.0/SHA256SUMS.txt> |
 
-v1.0.0 release (baseline, versionCode 1, release id `495744207`, APK 5,168,020 bytes, SHA-256 `81b517f12d59724fe808650d3a89df1e6029d1094994fbd1dc060ea6adaf5f2e`): <https://github.com/Mohammedsayeed-builder/Cobweb/releases/tag/v1.0.0>. Commits: `fb64206` initial implementation, `32008e4` v1.0.0 fixes/docs/release, `580557c` v1.1.0 upgrade.
+v1.0.0 release (baseline, versionCode 1, release id `495744207`, APK 5,168,020 bytes, SHA-256 `81b517f12d59724fe808650d3a89df1e6029d1094994fbd1dc060ea6adaf5f2e`): <https://github.com/Mohammedsayeed-builder/Cobweb/releases/tag/v1.0.0>. Commits: `fb64206` initial implementation, `32008e4` v1.0.0 fixes/docs/release, `580557c` v1.1.0 upgrade, `882b139` v1.2.0 upgrade.
 
 ### 9.5 Verification limits (honest status)
 
