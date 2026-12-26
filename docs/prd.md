@@ -1,10 +1,10 @@
 # Product Requirements Document (PRD)
 
-**Project:** `Cobweb` — Quiet, Minimal Android Browser  
-**Version:** v1.1.0 (upgrade from v1.0.0 baseline) · `com.cobweb.browser`  
+**Project:** `Cobweb` — Quiet, Minimal Android Browser
+**Version:** v1.2.0 (upgrade from v1.1.0; v1.0.0 baseline) · `com.cobweb.browser`
 **Platform:** Android (Phone primary; Tablet / Foldable Split View) · minSdk 28 / targetSdk 35  
 **Inspired by:** [Search](https://github.com/driceroland/Search) / [driceroland/Search](https://github.com/driceroland/Search) (MIT, Office Commun)  
-**Working specs:** `docs/design.md`, `docs/trd.md`; source specs in `docs/requirements/` (`Design.md`, `Upgrade.md`, plus originals).
+**Working specs:** `docs/design.md`, `docs/trd.md`; source specs in `docs/requirements/` (`Design.md`, `Upgrade.md`, `Performance-v1.2.md`, `Features-v1.2.md`, `Design-v1.2.md`, plus originals).
 
 ---
 
@@ -25,7 +25,7 @@
 ## 2. Licensing & Brand Requirements
 
 - **Name / package / logo preserved:** **Cobweb** (`com.cobweb.browser`), original 🕸️ spiderweb vector adaptive launcher icon + monochrome variant, MIT license for project code, Mozilla Readability.js Apache 2.0 notice, Search inspiration attribution. No reuse of "Search" / Office Commun branding.
-- Original requirement documents and new v1.1 specs are archived in `docs/requirements/`.
+- Original requirement documents and v1.1 / v1.2 specs are archived in `docs/requirements/`.
 
 ---
 
@@ -34,7 +34,7 @@
 - **Minimalist mobile users** who want a quiet, fast browser without feeds or bloat.
 - **Tab organisers** using Spaces, pinned folders, nested bookmarks, lazy/sleeping tabs, archived tabs, and Split View on tablets.
 - **Privacy-conscious users** wanting memory-only Private tabs, no key leaks, per-host cookie control, cleartext blocking, and zero telemetry.
-- **Mid-range / low-RAM device users** benefiting from lazy tabs, sleeping tabs and lightweight native UI.
+- **Mid-range / low-RAM device users** benefiting from lazy tabs, sleeping tabs, async WebView startup, memory-pressure trimming and lightweight native UI.
 
 ---
 
@@ -81,6 +81,17 @@
 | **P2-5** | **Accessibility & adaptive layout** | WCAG ≥ 4.5:1 tokens; `48.dp` targets; TalkBack descriptions; Reader themes Light `#FAFAFB` / Sepia `#F4EFE6` / Dark `#141416`, high contrast, 85–150% scale, `640.dp` column, serif/sans, `Aa` popover, `1.6` line-height; darken pages option; system font scaling; tablet Split View for two tabs on wide screens with safe fallback. |
 | **P2-6** | **One-handed gestures & pull-to-refresh** | Pill swipe left/right switches tabs (`onPillSwipe`, subtle haptics), swipe up opens Tab Switcher; safe pull-to-refresh only when enabled and page is at top, without consuming horizontal/tap gestures. |
 
+### v1.2.0 — Performance, Features & Design Refresh
+
+| ID | Feature | Acceptance Criteria |
+| --- | --- | --- |
+| **V12-1** | **Async WebView startup & off-main init** | `WebViewStartup` checks `WebViewCompat.isStartupFeatureSupported` and calls `WebViewCompat.startUpWebView()` on a background single-thread executor with `setShouldRunUiThreadStartUpTasks(false)` when supported, falling back to default init otherwise. `AppContainer.initialize` runs on `Dispatchers.IO`; debug builds enable StrictMode; UI/value models annotated `@Immutable`, lazy lists keyed with `contentType`. |
+| **V12-2** | **Renderer resilience & memory trimming** | `BrowserWebViewClient.onRenderProcessGone` drops the crashed tab runtime from the pool and returns `true`; ViewModel clears tab load state, bumps `rendererEpoch`, and the host re-keys `AndroidView` so a fresh WebView reloads the tab URL. `MainActivity.onTrimMemory` forwards real pressure levels to `BrowserViewModel.trimMemory`, which trims WebView caches and prunes stale favicons/thumbnails without treating `TRIM_MEMORY_UI_HIDDEN` as pressure. |
+| **V12-3** | **Bing, navigation & tab multi-select** | Adds Bing search engine (`https://www.bing.com/search?q=%s`) with OpenSearch JSON suggestions (`https://api.bing.com/osjson.aspx?query=%s`), engine label/badge helpers. Overflow menu gains **Back** and **Forward** (Forward enabled only when `canGoForward`). Tab switcher supports long-press/tap multi-select with `N selected`, Select all, Clear, Pin/Unpin selected, Close N, plus swipe-to-close. |
+| **V12-4** | **Website permissions with honest OS-level disclosure** | `BrowserChromeClient` holds pending permission/geolocation requests; `WebPermissionPolicy` maps WebView resources (camera, microphone, geolocation) to runtime permissions and denies unsupported resources. `MainActivity` uses a dedicated launcher, grants only OS-granted resources, and delivers results to chrome clients. Site Card and Settings show an **App permissions** list with state, Allow (requests OS permission), and Open system settings; copy discloses Android grants are app-wide, not per-site. |
+| **V12-5** | **Home omnibox, recent chips & responsive grids** | Home shows a prominent omnibox with active `EngineBadge` and **Go**; recent local-history chips (up to 6, deduplicated, hidden on Private); pinned grid up to 12 entries with 4 columns on phones and 6 at `≥600dp`. Tab switcher grid adapts 2/3/4 columns by width. Split View threshold lowered to `≥600dp`; Settings centered at max `720dp`. |
+| **V12-6** | **Appearance, motion & download controls** | Opt-in Material You dynamic color (Android 12+, normal tabs only; mapped onto `CobwebColors` with `onAccentOverride`); **Reduce motion** preference combined with system `animator_duration_scale == 0` snaps pill/toggle/swipe animations and skips the Curtain preview delay. Settings adds **Reset settings to defaults** with confirmation (preserves Spaces, tabs, sync folder, Shield cache) and a download-location choice (`Downloads/Cobweb` or app external storage). Backup v2 round-trips the new preferences. |
+
 ### Retained Baseline Features
 
 - Bottom omnibox pill with HTTPS-first, Space dot, progress hairline, scroll compact.
@@ -107,18 +118,19 @@
 | HTTP opt-in confirmation | Native interstitial; confirmed HTTP URL handed to external browser | Explicit user action only |
 | Passwords/passkeys | Android Credential Manager / OS Autofill | Never stored by Cobweb |
 | Search suggestions | Off by default; never in Private tabs | Only to selected engine if user enables |
+| Website permissions (camera, mic, location) | Android OS runtime grant (app-wide; Cobweb holds a pending WebView request only in memory and grants only OS-granted resources) | Never |
 | Analytics / telemetry / crash reporting | Not collected | Never |
 | OS cloud backup | Excluded by `backup_rules` and `data_extraction_rules` | Never |
 
-Backup export/import v2 and optional SAF folder sync are entirely user-initiated; sync writes only a local `cobweb-backup.json` into the chosen document tree and never uploads anywhere.
+Backup export/import v2 and optional SAF folder sync are entirely user-initiated; sync writes only a local `cobweb-backup.json` into the chosen document tree and never uploads anywhere. Camera, microphone and location are OS app-level runtime permissions requested only when a website asks; Android does not scope these grants per website, so the permission UI says so plainly and links to system settings to revoke. Optional Bing suggestions follow the same rules as other engines: off by default, never requested from Private tabs, and sensitive input is filtered locally.
 
 ---
 
 ## 7. Release Acceptance & Quality Targets
 
-- `testDebugUnitTest` passes all unit tests (URL sanitizer, commands, folder paths, backup, shield, curtain, classifier, suggestions).
-- `assembleDebug` and signed R8 release `assembleRelease` succeed with resource shrinking.
+- `testDebugUnitTest` passes all 38 unit tests (URL sanitizer, commands, folder paths, backup, shield, curtain, classifier, suggestions incl. Bing, preferences defaults/reset, web permission policy).
+- `assembleDebug` and signed R8 release `assembleRelease` succeed with resource shrinking (Baseline Profiles intentionally skipped: dependency not in the offline cache).
 - Manifest contains `usesCleartextTraffic="false"`, backup rules, `POST_NOTIFICATIONS`, FileProvider; APK contains `page_bridge.js`, `curtain_*.js`, `readability.js`, blocklist fallback, `ic_stat_cobweb`.
 - Room v2 migration explicit; no destructive fallback in source.
-- Cold start, sheets, private flow, downloads, and device-level WebView behaviour remain to be verified on physical device/emulator when available; verification here is JVM tests + assembly + signature + static review, documented in `docs/BUILD_REPORT.md`.
-- Release version `1.1.0` (versionCode `2`) installed as update over v1.0.0 using the same signing key; `FLAG_SECURE`, WebView settings, and Room migration preserve existing user data non-destructively.
+- Cold start (including `startUpWebView`), renderer-death recovery, memory-trim behavior, sheets, private flow, downloads, runtime web permissions, dynamic color, and reduced motion remain to be verified on a physical device/emulator when available; verification here is JVM tests + assembly + signature + static review, documented in `docs/BUILD_REPORT.md`.
+- Release version `1.2.0` (versionCode `3`) installs as an update over v1.1.0/v1.0.0 using the same signing key; DB schema stays at version 2 (no migration needed), new preferences default safely, and `FLAG_SECURE`, WebView settings, and Room data are preserved.

@@ -2,9 +2,9 @@
 
 > Single-file source of truth for understanding, maintaining, and extending **Cobweb**.
 > Repository: **`Mohammedsayeed-builder/Cobweb`** — <https://github.com/Mohammedsayeed-builder/Cobweb>
-> Current release: **v1.1.0** (`versionCode 2`) — <https://github.com/Mohammedsayeed-builder/Cobweb/releases/tag/v1.1.0>
-> Previous release: **v1.0.0** (`versionCode 1`) — <https://github.com/Mohammedsayeed-builder/Cobweb/releases/tag/v1.0.0>
-> Last synced: 2026-12-25 (UTC). v1.1.0 was shipped at commit `580557c`.
+> Current release: **v1.2.0** (`versionCode 3`) — <https://github.com/Mohammedsayeed-builder/Cobweb/releases/tag/v1.2.0>
+> Previous releases: **v1.1.0** (`versionCode 2`) — <https://github.com/Mohammedsayeed-builder/Cobweb/releases/tag/v1.1.0> · **v1.0.0** (`versionCode 1`) — <https://github.com/Mohammedsayeed-builder/Cobweb/releases/tag/v1.0.0>
+> Last synced: 2026-12-26 (UTC). v1.2.0 ships from `main` (commit/release id recorded in §9.3–9.4).
 
 ---
 
@@ -15,12 +15,12 @@
 | App name | **Cobweb** (label `Cobweb`, tagline "A quiet web browser") |
 | Logo / mark | Original 🕸️ spiderweb vector (`ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml`, `docs/cobweb-logo.svg`, in-app `WebLogo`); notification icon `ic_stat_cobweb` |
 | Application ID / package / namespace | `com.cobweb.browser` |
-| Version | `versionName = "1.1.0"`, `versionCode = 2` |
+| Version | `versionName = "1.2.0"`, `versionCode = 3` |
 | Platform | Android native (phone primary; tablet/foldable two-tab Split View) |
 | SDK | `minSdk 28` (Android 9), `targetSdk 35`, `compileSdk 35`, build-tools `35.0.0` |
 | Language | **Kotlin 2.0.21** (JVM target 17; Java 17 source/target compatibility) + JavaScript assets (`page_bridge.js`, `curtain_picker.js`, `curtain_apply.js`, bundled `readability.js`) + XML resources |
 | Core UI | Jetpack Compose (BOM `2024.12.01`), Material 3, Material Icons Extended |
-| Rendering engine | Android System WebView (no bundled Chromium), AndroidX WebKit `1.14.0` |
+| Rendering engine | Android System WebView (no bundled Chromium), AndroidX WebKit `1.14.0`; async `WebViewCompat.startUpWebView()` startup when supported, renderer-death recovery |
 | Persistence | Room `2.6.1` (SQLite `cobweb.db`, schema **v2**) + DataStore Preferences `1.1.1` + app-private files |
 | Async | Kotlin Coroutines `1.9.0`, `StateFlow` |
 | Build system | Gradle **8.11.1** wrapper + Android Gradle Plugin `8.7.3` + KSP `2.0.21-1.0.27` |
@@ -117,17 +117,19 @@ Single-activity, **MVVM + Unidirectional Data Flow (UDF)**:
 ```
 
 - `AppContainer` is a small manual DI container holding the database, `PreferencesRepository`, `PrivateSessionManager`, `ShieldEngine`, and `WebViewPool`.
-- `CobwebApplication` initializes the container asynchronously; private-session startup purge runs before tabs are loaded.
+- `CobwebApplication` initializes the container and WebView startup asynchronously; `AppContainer.initialize` runs on `Dispatchers.IO`; private-session startup purge runs before tabs are loaded. Debug builds enable StrictMode penalty logging.
 - `BrowserViewModel` exposes a single `StateFlow<UiState>` observed by Compose. UI sends intents (function calls) and never manipulates storage or WebViews directly (except `WebViewHost` rendering pooled views).
+- `WebViewStartup.configure(app)` checks `WebViewCompat.isStartupFeatureSupported` for AsyncStartUp features and calls `WebViewCompat.startUpWebView()` with a background single-thread executor and `setShouldRunUiThreadStartUpTasks(false)` when supported; otherwise WebView starts lazily as before.
+- `WebPermissionPolicy` is pure logic mapping WebView permission resources to Android runtime permissions; `BrowserChromeClient` holds pending WebView permission requests/geolocation callbacks until `MainActivity`'s dedicated `webPermissionLauncher` completes.
 
 ### 3.3 Module / file map
 
 | Area | Files |
 | --- | --- |
 | App shell | `app/src/main/java/com/cobweb/browser/{CobwebApplication,AppContainer,MainActivity,BrowserViewModel}.kt` |
-| Data layer | `data/db/{Entities,Daos,CobwebDatabase}.kt`, `data/prefs/PreferencesRepository.kt`, `data/model/{Models,FolderPath}.kt` |
+| Data layer | `data/db/{Entities,Daos,CobwebDatabase}.kt`, `data/prefs/{PreferencesRepository,PreferencesDefaults}.kt`, `data/model/{Models,FolderPath}.kt` |
 | Search / URLs | `search/{UrlClassifier,UrlSanitizer,OmniboxCommands,SearchSuggestClient}.kt` |
-| WebView engine | `engine/{WebViewPool,CobwebWebView,BrowserWebViewClient,BrowserChromeClient,BrowserCallbacks,PrivateSessionManager,ReaderModeController}.kt` |
+| WebView engine | `engine/{WebViewPool,CobwebWebView,WebViewStartup,BrowserWebViewClient,BrowserChromeClient,WebPermissionPolicy,BrowserCallbacks,PrivateSessionManager,ReaderModeController}.kt` |
 | Shield | `shield/{ShieldEngine,ShieldBlocklistUpdater}.kt` |
 | Curtain | `curtain/CurtainManager.kt`, `assets/js/curtain_picker.js`, `assets/js/curtain_apply.js` |
 | Downloads | `download/DownloadNotifier.kt` |
@@ -139,15 +141,15 @@ Single-activity, **MVVM + Unidirectional Data Flow (UDF)**:
 | Library UI | `ui/library/LibrarySheets.kt` |
 | Reader UI | `ui/reader/ReaderOverlay.kt` |
 | Settings UI | `ui/settings/SettingsScreen.kt` |
-| Components | `ui/components/WebLogo.kt` |
+| Components | `ui/components/{WebLogo,EngineBadge,AppPermissions}.kt` |
 | Assets | `assets/error.html`, `assets/js/{page_bridge,curtain_picker,curtain_apply,readability}.js`, `assets/shield/blocklist_domains.txt` |
 | XML resources | `res/xml/{backup_rules,data_extraction_rules,file_paths,network_security_config}.xml`, `res/drawable/ic_stat_cobweb.xml`, launcher drawables/mipmaps, `values/{colors,strings,themes}.xml` |
-| Unit tests | `app/src/test/java/com/cobweb/browser/{UrlClassifier,SearchSuggestClient,ShieldEngine,CurtainManager,BackupManager,UrlSanitizer,OmniboxCommands,FolderPath}Test.kt` |
+| Unit tests | `app/src/test/java/com/cobweb/browser/{UrlClassifier,SearchSuggestClient,ShieldEngine,CurtainManager,BackupManager,UrlSanitizer,OmniboxCommands,FolderPath,PreferencesDefaults,WebPermissionPolicy}Test.kt` |
 | Build / docs | `build.gradle.kts`, `app/build.gradle.kts`, `settings.gradle.kts`, `gradle.properties`, `gradlew`, `gradle/libs.versions.toml`, `README.md`, `THIRD_PARTY_NOTICES.md`, `LICENSE`, `agent.md`, `docs/*` |
 
 ### 3.4 Build configuration
 
-- `app/build.gradle.kts`: `namespace`/`applicationId = com.cobweb.browser`, `compileSdk 35`, `buildToolsVersion 35.0.0`, `minSdk 28`, `targetSdk 35`, `versionCode 2`, `versionName 1.1.0`, Compose enabled, `buildConfig = true`.
+- `app/build.gradle.kts`: `namespace`/`applicationId = com.cobweb.browser`, `compileSdk 35`, `buildToolsVersion 35.0.0`, `minSdk 28`, `targetSdk 35`, `versionCode 3`, `versionName 1.2.0`, Compose enabled, `buildConfig = true`. Desktop UA suffix `Cobweb/1.2`.
 - Release build type: `isMinifyEnabled = true`, `isShrinkResources = true`, ProGuard files `proguard-android.txt` + `app/proguard-rules.pro` (`-keepattributes JavascriptInterface, SourceFile, LineNumberTable`, keep `com.cobweb.browser.curtain.**`, `-dontwarn androidx.webkit.**`).
 - Release signing config is created only when `COBWEB_KEYSTORE` env var is set (or `cobweb-release.keystore` exists in repo root — git-ignored). Env vars: `COBWEB_KEYSTORE`, `COBWEB_KEYSTORE_PASSWORD`, `COBWEB_KEY_ALIAS` (default `cobweb`), `COBWEB_KEY_PASSWORD`.
 - `gradle.properties` (host-tuned for the 5.5 GiB ARM build machine):
@@ -172,7 +174,8 @@ Single-activity, **MVVM + Unidirectional Data Flow (UDF)**:
   - Content/file URIs → `openPickedFile(uri)`; shared files via `sharedFileUri(File)` with `FileProvider`.
 - **File picker:** `ActivityResultContracts.GetMultipleContents` forwards selected URIs to the WebView `<input type=file>` callback (`deliverFileChooserUris`).
 - **Backup pickers:** `CreateDocument("application/json")` (export), `OpenDocument()` (import), `OpenDocumentTree()` (SAF folder sync; takes persistable read/write permission).
-- **Notification permission:** requested via `RequestMultiplePermissions` only when a user starts a download (`POST_NOTIFICATIONS` on Android 13+).
+- **Notification permission:** requested via `RequestMultiplePermissions` only when a user starts a download (`POST_NOTIFICATIONS` on Android 13+). A separate `webPermissionLauncher` handles camera/microphone/location requests initiated by websites (pending kind kept in `pendingWebPermissionKind`, guarded against duplicate launches); results flow through `BrowserViewModel.onWebPermissionResult` → `WebViewPool.deliverPermissionResult` to live chrome clients.
+- **Trim memory (v1.2):** `onTrimMemory(level)` forwards real pressure levels (`RUNNING_LOW`, `RUNNING_CRITICAL`, `BACKGROUND`, `MODERATE`, `COMPLETE`) to `BrowserViewModel.onTrimMemory` → `WebViewPool.trimMemory` (`clearCache(false)` on live runtimes) + favicon pruning. `TRIM_MEMORY_UI_HIDDEN` is deliberately ignored so warm caches survive simple backgrounding.
 - **Back handling** (`OnBackPressedCallback`): dismisses active overlays/sheets/Peek/HTTP/SSL interstitials/fullscreen/Curtain picker, closes find bar, exits Reader, else `goBackIfPossible()`; at the root delegates to system/background as appropriate.
 - **PiP:** `enterPip()`, `onUserLeaveHint()`; `supportsPictureInPicture="true"`; auto-PiP when a video is playing/fullscreen and enabled.
 - **Lifecycle:** `onResume` resumes pooled WebViews + `viewModel.onAppForeground()` (weekly Shield check/maintenance); `onPause`/`onStop` pause WebViews; `onDestroy` calls `viewModel.onAppClosing()` + pool destroy (private tabs purged, no artifacts). A maintenance coroutine/tick handles idle tab archiving, expired archived-tab/thumbnail cleanup, and Shield weekly refresh.
@@ -180,10 +183,11 @@ Single-activity, **MVVM + Unidirectional Data Flow (UDF)**:
 
 ### 4.2 State machine (`BrowserViewModel`)
 
-- `UiState` contains: `prefs`, `tabs`, `privateTabs` merged into `tabs`, `activeTabId`, `secondaryTabId`, `activeSpaceId`, `spaces`, `bookmarks`, `history`, `archivedTabs`, `offlinePages`, `downloads`, `siteSettings`, `hiddenElements`, `siteCookies`, `shieldBlockedCount`, `secure`, `isLoadingPage`, `progress`, `pillCollapsed`, `omniboxExpanded`, `addressText`, `suggestions`, `localSuggestions`, `find*`, `reader*`, `sheet`, `curtain*`, `fullscreen*`, `peekLink`, `httpFallbackPromptHost`, `sslErrorHost`, `splitView`, `playingTabs`, `awakeTabIds`, `undoCloseTab`, `toast`, etc.
+- `UiState` contains: `prefs`, `tabs`, `privateTabs` merged into `tabs`, `activeTabId`, `secondaryTabId`, `activeSpaceId`, `spaces`, `bookmarks`, `history`, `archivedTabs`, `offlinePages`, `downloads`, `siteSettings`, `hiddenElements`, `siteCookies`, `shieldBlockedCount`, `secure`, `isLoadingPage`, `progress`, `pillCollapsed`, `omniboxExpanded`, `addressText`, `suggestions`, `localSuggestions`, `find*`, `reader*`, `sheet`, `curtain*`, `fullscreen*`, `peekLink`, `httpFallbackPromptHost`, `sslErrorHost`, `splitView`, `playingTabs`, `awakeTabIds`, `undoCloseTab`, `toast`, plus v1.2 `canGoForward`, `selectedTabIds`, `rendererEpoch`, `sheet`, `webPermissionRequests` flow, etc.
 - All state updates happen on `viewModelScope` (main dispatcher); DB/file/network work is wrapped in `Dispatchers.IO` or Room suspend DAOs.
 - **Private tabs** are stored only in an in-memory `privateTabs: MutableMap<String, TabEntity>`; `persistTab()` routes private entities there and never to Room. `mergedTabs()` combines persisted normal tabs + memory private tabs. On startup, any legacy persisted private rows are purged.
 - Undo-close queue, archived tabs, and toast/state flows are in-memory/Host-managed.
+- `@Immutable` annotations on `UiState` and value models (v1.2) help Compose skip recomposition; `rendererEpoch` is bumped after a renderer crash so `WebViewHost` recreates its `AndroidView` via `key(rendererEpoch)`, and `selectedTabIds` drives tab multi-select.
 
 ### 4.3 Bottom omnibox pill & navigation
 
@@ -194,8 +198,9 @@ Single-activity, **MVVM + Unidirectional Data Flow (UDF)**:
 | Left: Site/Shield status | `40.dp` visual zone with `48.dp` hit target; small semantic dot when trackers were blocked/Curtain rules active; opens `SiteCardSheet`. |
 | Centre: domain-only label | Displays normalized domain only (never scheme/path/query); Private tab shows incognito glyph + lavender private styling; tapping expands the omnibox into editing mode. |
 | Right 1: tab count badge | `22.dp` rounded-square outline (`1.5.dp` stroke) showing active Space tab count (`1–99` or `∞`); opens `TabSwitcherSheet`. |
-| Right 2: overflow `···` | Dropdown menu: New tab, New private tab, Stop loading/Reload, Bookmark, Reading mode, Hide element, Find on page, Save page offline, Share, Copy URL, Split View (wide screens only), Downloads, Settings. |
+| Right 2: overflow `···` | Dropdown menu: New tab, New private tab, **Back** (disabled at start), **Forward** (enabled only when `canGoForward`), Stop loading/Reload, Bookmark, Reading mode, Hide element, Find on page, Save page offline, Share, Copy URL, Split View (≥600 dp only), Downloads, Settings. |
 | Progress hairline | `2.dp` `LinearProgressIndicator` at the top inner edge of the pill while loading. |
+| Editing extras | `EngineBadge` (engine label/icon) and explicit **Go** button (`48.dp` tall); pill height animation uses `snap()` under reduced motion. |
 | Scroll collapse | Pill compacts/slides on downward scroll, restores on upward scroll (`pillCollapsed`). |
 
 **Gestures:**
@@ -205,7 +210,7 @@ Single-activity, **MVVM + Unidirectional Data Flow (UDF)**:
 - **Pull-to-refresh** on `CobwebWebView` only when `pullToRefresh` pref is enabled and the root document is at scroll top; never consumes touch events and never fires inside inner scrollers/canvas gestures.
 - Long-press bookmark behavior / Paste chip in editing state.
 
-**Editing state:** pill rises above IME (`imePadding()`), expands full width, clear (`×`) control, keyboard search/enter action. Text is selected/address updated via `addressText`. Submitting runs `submitInput`:
+**Editing state:** pill rises above IME (`imePadding()`), expands full width, shows the active `EngineBadge` plus a **Go** submit button, clear (`×`) control, keyboard search/enter action. Text is selected/address updated via `addressText`. Submitting runs `submitInput`:
 1. Parse `/commands` (`OmniboxCommands.parse`) and keyword shortcuts.
 2. Else classify input with `UrlClassifier.classify` (URL vs search using selected engine + `httpsFirst`).
 3. Sanitize URLs with `UrlSanitizer.sanitize`; preserve original HTTP URL if HTTPS-first upgraded an explicit `http://` input so HTTP opt-in can intercept.
@@ -216,7 +221,7 @@ Single-activity, **MVVM + Unidirectional Data Flow (UDF)**:
 - Priority: open tabs → bookmarks → history → matching `/commands` → optional remote suggestions.
 - `suggestionsEnabled` defaults **false**.
 - Remote suggestions (`SearchSuggestClient.suggest`) are only requested when enabled **and** the active tab is not Private, and only after `isSendable()` local sensitive-input filtering rejects URLs, email addresses, file paths, colon schemes, and secret-like tokens/digit sequences. Timeouts: connect 1.2 s, read 0.8 s; max 6 results; max query length 80 chars.
-- Parses OpenSearch-style JSON arrays.
+- Parses OpenSearch-style JSON arrays (including Bing `osjson.aspx`; tests cover parsing and templates). Engine label/suggest helpers drive `EngineBadge`.
 
 **Omnibox `/commands`:**
 
@@ -250,6 +255,7 @@ Unknown `/token` yields a calm "Unknown command" toast rather than searching. Ty
 | `duckduckgo` (default) | DuckDuckGo | `https://duckduckgo.com/?q=%s` | `https://duckduckgo.com/ac/?q=%s&type=list` |
 | `google` | Google | `https://www.google.com/search?q=%s` | `https://suggestqueries.google.com/complete/search?client=firefox&q=%s` |
 | `brave` | Brave Search | `https://search.brave.com/search?q=%s` | `https://search.brave.com/api/suggest?q=%s` |
+| `bing` | Bing | `https://www.bing.com/search?q=%s` | `https://api.bing.com/osjson.aspx?query=%s` |
 | `kagi` | Kagi | `https://kagi.com/search?q=%s` | none |
 | `custom` | Custom | user template (must start `https://` and contain `%s`; otherwise falls back to DuckDuckGo) | same HTTPS template if valid |
 
@@ -266,8 +272,10 @@ Unknown `/token` yields a calm "Unknown command" toast rather than searching. Ty
 
 - **Static backdrop** keyed by `newTabBackdrop`: `solid` (default `canvas`), `gradient` (soft vertical accent tint), `mural` (static radial accent tint). Drawn once, no animation/battery cost.
 - Quiet upper breathing room (~22% top), `WebLogo` + active Space label.
+- **Home omnibox:** prominent pill with the active `EngineBadge`, Private-aware placeholder, and a `48.dp`-tall **Go** action (also submits via IME Go). Submitting routes through the same `submitInput` logic as the bottom pill.
+- **Recent chips:** up to 6 deduplicated local-history domains shown as horizontally scrollable chips; **hidden on Private tabs**; tapping opens the URL locally.
 - **Spaces row** above the omnibox lists all Spaces as pills (colour dot + name); tap switches Space.
-- **Pinned tiles grid** (4 columns): `PinnedTile` `56.dp` rounded square (`TileShape` 12.dp), favicon or monochrome letter badge + one-line title. Pinned tabs belong to the active Space and are non-private.
+- **Pinned tiles grid (responsive, up to 12 entries):** `4` columns on phones, `6` columns at `≥600dp`; `PinnedTile` `56.dp` rounded square (`TileShape` 12.dp), favicon or monochrome letter badge + one-line title. Pinned tabs belong to the active Space and are non-private.
 - **Pin folders:** pinned tabs with a `folder` path group into `PinnedFolderTile` (compact preview grid, folder name, tap opens a folder view/dialog); up to **3 folder levels** via `FolderPath` (`MAX_DEPTH = 3`, segments trimmed, invalid `<>`/`\` removed, each segment max 24 chars). Long-press a pinned tile opens "Pin folder" dialog with folder path field, Move, Unpin, Cancel.
 - No feeds, trend lists, ads, or recommended content.
 
@@ -284,6 +292,9 @@ Unknown `/token` yields a calm "Unknown command" toast rather than searching. Ty
 **Tab pool / lazy tabs (`WebViewPool`):**
 
 - `tabId -> TabRuntime(webView, client, chrome, isPrivate)` in an access-ordered `LinkedHashMap`; cap = active tab + 2 warm tabs (1 warm tab on low-RAM devices).
+- **Renderer death (v1.2):** `BrowserWebViewClient.onRenderProcessGone` returns `true` and emits `onRenderProcessGone(tabId)`; `WebViewPool.dropCrashedTab` removes/destroys the dead runtime and ViewModel clears load state, `canGoForward`, resets progress, and bumps `rendererEpoch`; `WebViewHost` keys `AndroidView` on `rendererEpoch`, so a fresh WebView reloads the tab URL.
+- **Memory trim (v1.2):** `WebViewPool.trimMemory` clears live WebView caches at real pressure levels; `MainActivity.onTrimMemory` only forwards pressured levels; favicon pruning runs alongside.
+- **Permission delivery (v1.2):** `WebViewPool.deliverPermissionResult` dispatches OS permission results to all live chrome clients (`BrowserChromeClient.onWebPermissionResult`), which grant only resources backed by an OS grant and deny the rest.
 - Only tabs that need a live `WebView` are materialised.
 - `sleepTab(id)` captures a downscaled JPEG thumbnail (`filesDir/thumbnails/<tabId>.jpg`, width capped at 540 px, JPEG 70; never for private), destroys the WebView runtime, stores `thumbnailPath`; `scrollY` is persisted in `TabEntity`. On re-activation the tab resumes URL/scroll/state.
 - `destroyTab(id)` removes a private WebView without snapshot/logging.
@@ -295,17 +306,21 @@ Unknown `/token` yields a calm "Unknown command" toast rather than searching. Ty
 **Tab lifecycle:**
 
 - `newTab(private=false)`, `closeTab(id)` (supports multi-step undo via `undoCloseTab`), `duplicateTab(id)`, `togglePin(id)`, `setPinFolder(tabId, raw)`, `switchAdjacentTab(direction)`, `activateTab(id)`.
+- **Multi-select (v1.2):** `setTabSelection`, `toggleTabSelection`, `clearTabSelection`, `closeTabs(ids)` (removes all selected at once; refreshes the newly active tab, resets selection, keeps one undo entry for the last batch) and `setTabsPinned(ids, pinned)`. Selection clears when switching Normal/Private or leaving the tab switcher.
+- **Forward navigation (v1.2):** `canGoForward` tracked from WebView history; `goBack`/`goForward`; new navigations clear forward availability.
 - Idle tabs auto-close to **Archived Tabs** after `autoCloseDays` days (default 7; `0` = never): stored in `archived_tabs` with URL/title/space/thumbnail/archivedAt, retained **30 days**, restored via `restoreArchivedTab` or deleted; expired entries/thumbnails cleaned by `maintenanceTick()`.
 - `sleepingTimeoutMinutes` controls when background tabs sleep (default 30; options 5/15/30/60/Never=0).
 - **What's Playing:** `page_bridge.js` reports media-playing state to native (`cobweb-media`); `playingTabs` powers a "What's Playing" row in the tab switcher with tap-to-switch and pause control (`pauseMediaForTab`, JS `window.__cobwebPauseMedia()`).
-- **Split View:** on wide screens (`screenWidthDp >= 840`), overflow menu toggles Split View rendering the active tab and `secondaryTabId` side-by-side via two `WebViewHost`s; refuses with a calm toast if no second tab exists; disabled/fallback on phones.
+- **Split View:** on wide screens (**`screenWidthDp >= 600` since v1.2**, previously 840), overflow menu toggles Split View rendering the active tab and `secondaryTabId` side-by-side via two `WebViewHost`s; refuses with a calm toast if no second tab exists; disabled/fallback on phones.
 - **Private tabs:** separated via Normal/Private segmented control in tab switcher; private tab count/active state isolated; closing private tab destroys WebView without artifacts.
 
 **Tab Switcher (`TabSwitcherSheet`):**
 
-- Header: active Space name (tap opens `SpacesSheet`), **What's Playing** row when audio/video is active, and search icon toggling an in-sheet filter ("Search open tabs") with fixed scroll spacer.
-- Grid (2 columns default) or Compact List controlled by `tabViewMode` (`grid` / `list`); active tab has Space/private accent border; sleeping tabs dimmed (alpha 0.62) with a moon `☾` marker; each card shows favicon/letter badge, truncated title/domain, close button; private tabs never have thumbnails.
-- Single bottom bar: Spaces icon | `Normal | Private` segmented toggle (animated 180 ms background) | `+ New Tab` primary pill (creates normal/private tab according to selected segment).
+- Header: active Space name (tap opens `SpacesSheet`), **What's Playing** row when audio/video is active, grid/list toggle, and search icon toggling an in-sheet filter ("Search open tabs"). While selecting, the header becomes `N selected` with `Select all` and `Clear`, and the bottom bar offers `Pin selected`/`Unpin selected` and `Close (N)`.
+- Responsive Grid (**2/3/4 columns** by width: `<480dp` / `≥480dp` / `≥720dp`) or Large Cards list controlled by `tabViewMode` (`grid` / `list`); active tab has Space/private accent border; sleeping tabs dimmed (alpha 0.62) with a moon `☾` marker; each card shows favicon/letter badge, truncated title/domain, close button; private tabs never have thumbnails.
+- **Multi-select:** long-press a card to enter selection mode; tapping toggles selection; `Select all` / `Clear`; `Pin`/`Unpin` and `Close N` act on the selection.
+- **Swipe-to-close:** horizontal swipe on an individual card closes it (disabled while selecting); animation snaps under reduced motion.
+- Single bottom bar: Spaces icon | `Normal | Private` segmented toggle (animated 180 ms background; `snap()` under reduced motion) | `+ New Tab` primary pill (creates normal/private tab according to selected segment).
 - Empty states: "No tabs in this Space" / "No private tabs".
 
 ### 4.6 Shield (ad & tracker blocker) and Site Card
@@ -328,6 +343,7 @@ Unknown `/token` yields a calm "Unknown command" toast rather than searching. Ty
   - **JavaScript** toggle per site ("Allowed on this site" / "Blocked · reload to apply").
   - **Cookies & Storage** row: shows count and up to 2 lines of cookie names for the host; **Clear site** chip. In code, tapping the chip refreshes the cookie list (`refreshSiteCookies`), long-pressing clears site data (`clearSiteData`: cookies + WebStorage/localStorage/sessionStorage/origin data, clears caches/tabs' site data); private tabs show "Not stored in Private" and never read/clear persisted cookies.
   - **Block third-party cookies** global toggle ("Applies to all normal tabs"), default on. Applied through CookieManager / WebView settings where supported (see limitations).
+- **App permissions (v1.2):** `AppPermissionsList` section ("APP PERMISSIONS · ALL SITES") lists Camera, Microphone and Location with current grant state, an **Allow** action that requests the OS runtime permission, and **Open system settings**; copy states plainly that grants apply to all sites on the device and are requested only when a site asks.
 - **Appearance & Tools group:**
   - **Zoom** stepper `− 100% +` from `50%` to `200%` in `10%` steps (`siteSettings.zoomPercent`, applied via `WebSettings.textZoom`).
   - **Reader Mode** row → closes sheet and enters Reading Mode.
@@ -393,6 +409,7 @@ Unknown `/token` yields a calm "Unknown command" toast rather than searching. Ty
 - **Isolation:** `PrivateSessionManager` uses an isolated WebView `Profiles`/`ProfileStore` when `WebViewFeature.MULTI_PROFILE` is supported; otherwise falls back to `LOAD_NO_CACHE`, `saveFormData=false`, `savePassword=false`, no DOM/database storage, third-party cookies blocked, and clears private cookies/cache on close/startup.
 - **Persistence boundary:** for private tabs `refreshSiteState` supplies defaults (no Room site settings read/writes), hidden elements list is empty, cookies are not read; `setSiteSettings` skips Room and shared caches and applies transient CSS directly via `evaluateJavascript`; `updateCustomCss` shows "Custom CSS applied to this Private tab" / "cleared for this Private tab"; `clearSiteData`, Curtain confirm/undo/toggle/remove/clear refuse or no-op; `onFavicon` for normal tabs clears private host cache; WebView pool providers are host-keyed so private state never touches shared caches (`curtainCssCache`, `siteShieldCache`).
 - **Suggestions:** local only; remote suggestions never sent from Private tabs even if `suggestionsEnabled=true`.
+- **Home & appearance:** Home recent-history chips are hidden on Private tabs; Material You dynamic color is never applied to the Private palette (fixed deep plum + lavender).
 - **Backup:** private tabs are explicitly excluded by export mappers and never included in folder sync.
 - **Window styling:** entire palette switches to the deep-plum Private palette with lavender `#A78BFA` accent.
 
@@ -401,7 +418,7 @@ Unknown `/token` yields a calm "Unknown command" toast rather than searching. Ty
 - **Format:** JSON (`LocalBackupManager.VERSION = 2`, `app: "Cobweb"`, `exportedAt`) containing:
   `spaces`, `tabs` (non-private only), `bookmarks`, `hiddenElements`, `siteSettings`, `pinnedTabs`, `preferences`.
 - **Mappers (`BackupMappers`):** explicit JSON per entity (never data-class `toString`). Tabs force `isPrivate = false` on both export and import; private data can never be revived. Insane/blank IDs regenerate UUID; SiteSettings zoom clamped 50–200; preferences fallback to current base values when missing.
-- **Preferences included:** `searchEngine`, `customSearchTemplate`, `suggestionsEnabled`, `httpsFirst`, `shieldDefault`, `blockThirdPartyCookies`, `themeMode`, `darkenPages`, `pullToRefresh`, `tabViewMode`, `sleepingTimeoutMinutes`, `autoCloseDays`, `newTabBackdrop`, `privateScreenshotProtection`, `autoPip`.
+- **Preferences included:** `searchEngine` (now incl. `bing`), `customSearchTemplate`, `suggestionsEnabled`, `httpsFirst`, `shieldDefault`, `blockThirdPartyCookies`, `themeMode`, `darkenPages`, `pullToRefresh`, `tabViewMode`, `sleepingTimeoutMinutes`, `autoCloseDays`, `newTabBackdrop`, `privateScreenshotProtection`, `autoPip`, plus v1.2 `dynamicColor`, `reduceMotion`, `downloadLocation` (`"downloads"` default, invalid values fall back to `"downloads"` on import).
 - **Export:** SAF `CreateDocument("application/json")` → `LocalBackupManager.write`.
 - **Import:** SAF `OpenDocument()` → `read` → `applyBackupData` replaces/merges stored data under a transaction-like sequence, shows toast; invalid file → "Import failed" style toast.
 - **Folder sync:** user picks a document tree (`OpenDocumentTree`, persistable read/write permission stored in `syncFolderUri`); writes `cobweb-backup.json` into that tree via `DocumentsContract` (finds existing child or creates one, `application/json`); "Sync now" (`syncToFolder`) stores `lastSyncAt` and shows toast; "Restore from folder" (`restoreFromSyncFolder`) reads `cobweb-backup.json` from the chosen tree. Entirely local; never uploads anywhere.
@@ -412,8 +429,10 @@ Unknown `/token` yields a calm "Unknown command" toast rather than searching. Ty
 - WCAG ≥ 4.5:1 colour contrast in all themes; `48.dp` minimum touch targets; TalkBack `contentDescription`s on icon-only controls, status/shield dot, tab badge, close buttons, Space dots, sleeping indicator, pause control, color swatches; semantic roles where applicable.
 - Text uses `sp` and natural font scaling; rows use `heightIn(min=...)`; titles ellipsize; Reader offers explicit 85–150% scale + high contrast.
 - Algorithmic darkening for web pages via WebKit when supported (`darkenPages`, only in dark mode); no JS injection.
-- Split View on wide screens (`≥ 840dp`) for two tabs side-by-side.
-- Reduced-motion friendly: 150–220 ms ease transitions, subtle haptics (`LocalHapticFeedback` / `HapticFeedbackConstants`), no bouncing/flashy effects.
+- Split View on wide screens (**`≥ 600dp`** since v1.2) for two tabs side-by-side.
+- **Dynamic color (v1.2):** opt-in Material You (`dynamicColor`) on API 31+, normal tabs only; `dynamicCobwebColors` maps tonal roles onto `CobwebColors` with `onAccentOverride` keeping accent-backed text at ≥4.5:1. Settings content caps at `720dp` and centers.
+- **Reduced motion (v1.2):** in-app `reduceMotion` pref OR system `ANIMATOR_DURATION_SCALE == 0` sets `LocalReducedMotion`; pill height, Normal/Private toggle colors, tab swipe-close animations snap/skip, and Curtain preview delay is removed. Default motion remains 150–220 ms ease with subtle haptics, no bouncy effects.
+- New TalkBack labels: engine badge ("Search engine: …"), Home Go, recent chips ("Open recent …"), permission rows expose title/subtitle/state; all new controls keep `≥48dp` targets.
 
 ---
 
@@ -440,6 +459,7 @@ Unknown `/token` yields a calm "Unknown command" toast rather than searching. Ty
 - Private theme is always dark (`isDark = true`), deep plum, lavender accent; never confusable with normal browsing.
 - Space accents: Graphite `#52525B`, Indigo `#6366F1`, Cobalt `#2563EB`, Teal `#0D9488`, Sage `#16A34A`, Amber `#D97706`, Coral `#E11D48`, Plum `#7C3AED`.
 - Composable colours come from `LocalCobwebColors` / `cobwebPalette`, never hard-coded hex.
+- **Material You dynamic color (v1.2):** opt-in `dynamicColor` (API 31+, normal tabs only) derives `dynamicLightColorScheme`/`dynamicDarkColorScheme` and maps tonal roles through `dynamicCobwebColors(dark, scheme)` into `CobwebColors` (`onAccentOverride` preserves readable accent-backed text). Private tabs always use the fixed palette above.
 - Reader themes: Light `#FAFAFB`, Sepia `#F4EFE6`, Dark `#141416`, high-contrast variants.
 
 ### 5.2 Typography (`CobwebText`, `Type.kt`)
@@ -465,17 +485,18 @@ Material 3 `Typography` maps titleLarge/pageTitle, titleMedium/rowTitle, bodyLar
 - Radii: pill full capsule (`PillShape 28.dp`), bottom sheets `24.dp` top corners, cards/grouped containers `16.dp` (`CardShape`), tiles/favicons/badges `12.dp` (`TileShape`), chips/segmented controls `10.dp` (`ChipShape`); Material `CobwebShapes`: extraSmall 10, small 12, medium 16, large 20, extraLarge 24.
 - Elevation: flat `surface` with `1.dp hairline` borders; frosted translucent pill (`surface.copy(alpha ≈ 0.88f)`) with opaque fallback.
 - Motion: `150–220 ms` ease (`FastOutSlowIn`-style/tween); no bouncy animations; short haptics on tab swipe handoff, Curtain confirm, long-press, close undo.
+- **Reduced motion (v1.2):** `LocalReducedMotion` (pref `reduceMotion` OR system `animator_duration_scale == 0`) switches pill height, Normal/Private toggle colors, tab swipe-close animations to `snap()` and removes the Curtain preview delay.
 
 ### 5.4 Screen-by-screen UI summary
 
-- **BrowserScreen:** full-bleed `WebView` behind transparent bars; overlays in order: ReaderOverlay (if active), fullscreen video overlay, Link Peek sheet, modal sheets, omnibox/pill, New Tab, Find bar, Curtain picker/undo, interstitials, toast.
+- **BrowserScreen:** full-bleed `WebView` (via `WebViewHost`, re-keyed by `rendererEpoch`) behind transparent bars; overlays in order: ReaderOverlay (if active), fullscreen video overlay, Link Peek sheet, modal sheets, omnibox/pill, New Tab, Find bar, Curtain picker/undo, interstitials, toast.
 - **BottomOmniboxPill:** see §4.3.
-- **NewTabScreen:** see §4.4.
+- **NewTabScreen:** Home omnibox (engine badge + Go), recent chips (normal tabs only), responsive pinned grid (4/6 cols, max 12) — see §4.4.
 - **TabSwitcherSheet:** see §4.5.
 - **SiteCardSheet / CurtainRulesSheet:** see §4.6–4.7.
 - **LibraryContainer:** see §4.9.
 - **ReaderOverlay:** see §4.8.
-- **SettingsScreen:** 7 grouped sections on a scrollable sheet (`LazyColumn`, 560 dp height): General, Search, Privacy & Shield, Tabs, Appearance, Data & Backup, About — see §6.
+- **SettingsScreen:** centered content (max `720.dp`) with 7 grouped sections in a scrollable sheet (`LazyColumn`, 560 dp height, keyed `contentType` items): Search & omnibox, Privacy & security, Appearance & accessibility, Tabs & browsing, Downloads & offline, Data, backup & restore, About — see §6. Includes confirmation dialog for **Reset settings to defaults**.
 - **SpacesSheet:** see §4.5.
 - **Overlays:** Fullscreen warning pill (`"Swipe down or press Back to exit fullscreen"`), HTTP opt-in interstitial (Open over HTTP / Cancel), SSL blocking interstitial, Link Peek (`Open in Tab` / `Close`), Curtain bar + Undo snackbar, toasts.
 
@@ -485,22 +506,15 @@ Material 3 `Typography` maps titleLarge/pageTitle, titleMedium/rowTitle, bodyLar
 
 ### 6.1 Settings screen (all user-facing options)
 
-**1. General**
+**1. Search & omnibox**
 | Setting | Options | Default |
 | --- | --- | --- |
-| New tab backdrop | `Solid` (`solid`), `Gradient` (`gradient`), `Mural` (`mural`) | `solid` |
-| Pull to refresh | on/off ("Only at the very top of a page") | on (`true`) |
-| Auto picture-in-picture | on/off ("When leaving a tab or app with video playing") | on (`true`) |
-
-**2. Search**
-| Setting | Options | Default |
-| --- | --- | --- |
-| Search engine | DuckDuckGo, Google, Brave Search, Kagi, Custom | DuckDuckGo |
+| Search engine | DuckDuckGo, Google, Brave Search, **Bing**, Kagi, Custom | DuckDuckGo |
 | Custom search URL | text field; must be HTTPS and contain `%s` (shown when engine = Custom) | empty |
 | Search suggestions | on/off ("Off by default · never sent from Private tabs") | off (`false`) |
 | Address bar commands | info row listing `/private · /reader · /hide · /history · /bookmarks · /downloads · /settings · /clear` | — |
 
-**3. Privacy & Shield**
+**2. Privacy & security**
 | Setting | Options | Default |
 | --- | --- | --- |
 | Shield (ads & trackers) | global default on/off ("On by default · configurable per site") | on (`true`) |
@@ -508,10 +522,22 @@ Material 3 `Typography` maps titleLarge/pageTitle, titleMedium/rowTitle, bodyLar
 | Update Shield filter list | action; shows "Last updated <date> · HTTPS" or "Uses bundled list until updated · HTTPS" | manual action |
 | Filter list URL | HTTPS-only text field, default `https://raw.githubusercontent.com/Mohammedsayeed-builder/Cobweb/main/app/src/main/assets/shield/blocklist_domains.txt` | DefaultShieldUrl |
 | Private tab screenshot protection | on/off ("Hide recents preview while a private tab is active") | on (`true`) |
+| Private browsing | info row: "Memory-only tabs · never saved to history, favicons, thumbnails or backups" | — |
+| HTTPS-first | info row: "Always on · HTTP pages ask before leaving Cobweb" | `true` |
+| **App permissions (v1.2)** | opens permissions list (Camera, Microphone, Location; OS grant state, Allow, Open system settings; app-wide disclosure) | OS-denied until granted |
 | Clear browsing history | destructive action (`clearHistory()`) | — |
 | Clear private session data | destructive action (`clearPrivateData()`) | — |
 
-**4. Tabs**
+**3. Appearance & accessibility**
+| Setting | Options | Default |
+| --- | --- | --- |
+| Theme | System (`system`), Light (`light`), Dark (`dark`) | System |
+| **Dynamic color (Material You) (v1.2)** | on/off ("Match wallpaper colors · normal tabs only"); row shown only on Android 12+ | off (`false`) |
+| **Reduce motion (v1.2)** | on/off ("Minimize transitions and delays") | off (`false`) |
+| Darken light pages | on/off ("Algorithmic darkening in dark mode") | off (`false`) |
+| New tab backdrop | `Solid` (`solid`), `Gradient` (`gradient`), `Mural` (`mural`) | `solid` |
+
+**4. Tabs & browsing**
 | Setting | Options | Default |
 | --- | --- | --- |
 | Sleeping tab timeout | 5 min (`5`), 15 min (`15`), 30 min (`30`), 60 min (`60`), Never (`0`) | 30 min |
@@ -519,25 +545,28 @@ Material 3 `Typography` maps titleLarge/pageTitle, titleMedium/rowTitle, bodyLar
 | Archived Tabs | info "Kept in History for 30 days instead of being closed" | — |
 | Tab switcher style | Grid (`grid`), Compact List (`list`) | Grid |
 | Manage Spaces | action → opens `SpacesSheet` | — |
+| Pull to refresh | on/off ("Only at the very top of a page") | on (`true`) |
+| Auto picture-in-picture | on/off ("When leaving a tab or app with video playing") | on (`true`) |
 
-**5. Appearance**
+**5. Downloads & offline (v1.2)**
 | Setting | Options | Default |
 | --- | --- | --- |
-| Theme | System (`system`), Light (`light`), Dark (`dark`) | System |
-| Darken light pages | on/off ("Algorithmic darkening in dark mode"; uses WebKit algorithmic darkening when supported) | off (`false`) |
-| HTTPS-first | always on; info "Always on · HTTP pages ask before leaving Cobweb" | `true` |
+| **Download location (v1.2)** | **Downloads/Cobweb** (`downloads`, public Downloads via DownloadManager) or **App storage** (`app`, app external files Download dir) | `downloads` |
+| Open downloads | opens Downloads sheet (progress, pause, retry, open finished files) | — |
+| Saved pages | info "Save a page offline from the menu · kept locally on this device" | — |
 
-**6. Data & Backup**
+**6. Data, backup & restore**
 | Setting | Behaviour |
 | --- | --- |
-| Export backup | Opens SAF `CreateDocument("application/json")`; exports v2 JSON (spaces, non-private tabs, bookmarks, hidden elements, site settings, pinned tabs, prefs) |
-| Import backup | Opens SAF `OpenDocument`; imports v2 JSON; never includes private tabs/history; invalid file fails gracefully |
+| Export backup | Opens SAF `CreateDocument("application/json")`; exports v2 JSON (spaces, non-private tabs, bookmarks, hidden elements, site settings, pinned tabs, prefs incl. dynamicColor/reduceMotion/downloadLocation) |
+| Import backup | Opens SAF `OpenDocument`; imports v2 JSON; never includes private tabs/history; invalid file fails gracefully; invalid `downloadLocation` falls back to `downloads` |
 | Folder sync | Chooses SAF document tree (persists URI); subtitle shows folder label `LocalBackupManager.syncFolderLabel(...)` |
-| Sync now | Writes `cobweb-backup.json` into sync folder; shows last sync date/time (`"Last synced <MMM d, HH:mm>"` or "Not synced yet") |
+| Sync now | Writes `cobweb-backup.json` into sync folder; shows last sync date/time |
 | Restore from folder | Reads `cobweb-backup.json` from the chosen sync folder and applies it |
+| **Reset settings to defaults (v1.2)** | Confirmation dialog ("Reset" danger / "Cancel"); resets browsing preferences via `PreferencesDefaults.reset` while preserving active Space id, sync folder URI, last sync time and Shield cache metadata — Spaces, tabs, bookmarks and history are untouched |
 
 **7. About**
-- Logo, "Cobweb 🕸️", "Version 1.1.0 · Native Android WebView" (`BuildConfig.VERSION_NAME`).
+- Logo, "Cobweb 🕸️", "Version ${BuildConfig.VERSION_NAME} · Native Android WebView" (now 1.2.0).
 - "Local-first by design" — "No analytics, no telemetry, no accounts. Data stays on this device unless you export it."
 - "Open source" — "MIT License · Includes Readability.js (Apache 2.0) and ideas adapted from Search (MIT)."
 
@@ -563,6 +592,9 @@ Material 3 `Typography` maps titleLarge/pageTitle, titleMedium/rowTitle, bodyLar
 | `block_third_party_cookies` | bool | `true` |
 | `theme_mode` | string | `system` |
 | `darken_pages` | bool | `false` |
+| `dynamic_color` (v1.2) | bool | `false` |
+| `reduce_motion` (v1.2) | bool | `false` |
+| `download_location` (v1.2) | string (`downloads` \| `app`) | `downloads` |
 | `pull_to_refresh` | bool | `true` |
 | `tab_view_mode` | string | `grid` |
 | `sleeping_timeout_minutes` | int | `30` |
@@ -652,7 +684,8 @@ DAOs cover all entities (Flows for reactive lists, suspend inserts/queries/delet
   "preferences": {
     "searchEngine": "duckduckgo", "customSearchTemplate": "", "suggestionsEnabled": false,
     "httpsFirst": true, "shieldDefault": true, "blockThirdPartyCookies": true,
-    "themeMode": "system", "darkenPages": false, "pullToRefresh": true,
+    "themeMode": "system", "darkenPages": false, "dynamicColor": false, "reduceMotion": false,
+    "downloadLocation": "downloads", "pullToRefresh": true,
     "tabViewMode": "grid", "sleepingTimeoutMinutes": 30, "autoCloseDays": 7,
     "newTabBackdrop": "solid", "privateScreenshotProtection": true, "autoPip": true
   }
@@ -696,7 +729,8 @@ Private tabs are never exported and `isPrivate` is forced `false` on import. Opt
 | Shield blocklist cache | App-private file + bundled fallback | Refreshed over HTTPS only on command or weekly Wi-Fi |
 | Cookies/site data | Android System WebView store (private isolated/no-cache where supported) | Only to owning site |
 | Passwords/passkeys | Android Credential Manager / OS Autofill | Never stored by Cobweb |
-| Search suggestions | Off by default; never from Private tabs | Only to selected engine if user enables |
+| Website permissions (camera, mic, location) | Android OS app-level runtime grant; pending WebView requests held in memory only; unsupported resources denied | Never |
+| Search suggestions | Off by default; never from Private tabs (DuckDuckGo, Google, Brave, Bing, custom; Kagi has none) | Only to selected engine if user enables |
 | Analytics / telemetry / crash reporting | Not collected | Never |
 | OS cloud backup/transfer | Excluded by rules | Never |
 
@@ -705,9 +739,13 @@ Private tabs are never exported and `isPrivate` is forced `false` on import. Opt
 - **HTTP opt-in delegates externally:** because platform cleartext is off, confirming HTTP opens the external browser instead of rendering in Cobweb.
 - **WebView cookie store scope:** Android System WebView's cookie store is process-wide on builds without `MULTI_PROFILE`; Cobweb requests an isolated profile for Private tabs when supported, otherwise falls back to non-persistent/no-cache settings and memory-only private tabs. Settings/About info can reflect WebView profile support via `supportsMultiProfile()`.
 - **Cookie Clear chip wiring:** in `SiteCardSheet.kt`, the "Clear site" chip currently calls `refreshSiteCookies()` on normal tap and `clearSiteData()` on long-press. Keep this in mind when testing or adjusting the UX.
-- **Runtime verification:** build environment had no Android emulator or physical device. Verification is JVM unit tests (30/30), debug/release assembly, R8/resource shrinking, manifest inspection, APK signature verification, bundled-asset checks, Room migration SQL static checks, and static code review. Device-level runtime testing (WebView behavior, live Room 1→2 upgrade, PiP, SAF, downloads, notifications, split view, profile support) remains the next validation step.
+- **Runtime verification:** build environment had no Android emulator or physical device. Verification for v1.2.0 is JVM unit tests (38/38), debug/release assembly, R8/resource shrinking, manifest inspection, APK signature verification, bundled-asset checks, and static code review. Device-level runtime testing (async `startUpWebView`, renderer-death recovery, `onTrimMemory` cache trimming, runtime web permission prompts, dynamic color, reduced motion, WebView behavior, PiP, SAF, downloads, notifications, split view, profile support) remains the next validation step.
+- **Website permissions are app-wide:** Android runtime permissions cannot be scoped per website by this flow. Cobweb requests camera/mic/location only when a site asks and grants only OS-granted resources; the UI discloses the app-wide scope and links to system settings. Pending WebView requests are held in `BrowserChromeClient` and delivered app-wide via `WebViewPool.deliverPermissionResult`.
+- **Renderer recovery & trim limits:** `onRenderProcessGone` returns true and re-keys the WebView host to reload the tab URL; unsaved form input in the crashed tab is lost. Memory trim clears WebView caches at real pressure levels only (`TRIM_MEMORY_UI_HIDDEN` ignored); effects require hardware verification.
+- **Batch tab close:** `closeTabs(ids)` keeps a single undo entry for the last batch (not one per tab) and refreshes the newly active tab.
+- **Deferred / skipped:** Baseline Profile module (`androidx.baselineprofile` not in the offline dependency cache), PDF preview, Read Later, page translation, voice input, optional Safe Browsing.
 - **R8 full mode:** disabled (`android.enableR8.fullMode=false`) on this host; minification and resource shrinking remain enabled.
-- **Signing keystore:** not committed; kept outside repository. Future releases must reuse the same keystore to install as an update over v1.1.0/v1.0.0.
+- **Signing keystore:** not committed; kept outside repository. Future releases must reuse the same keystore to install as an update over v1.2.0/v1.1.0/v1.0.0.
 
 ---
 
@@ -736,20 +774,38 @@ export COBWEB_KEY_PASSWORD=...
 
 Requires JDK 17+ and Android SDK Platform 35 / build-tools 35.0.0.
 
-### 9.2 Test suite (30 tests, 8 classes, all passing for v1.1.0)
+### 9.2 Test suite (38 tests, 10 classes, all passing for v1.2.0)
 
 | Test class | Tests | Coverage |
 | --- | ---: | --- |
-| `UrlClassifierTest` | 5 | HTTPS upgrade, search detection, host/domain normalization, unsafe schemes, safe external schemes |
+| `UrlClassifierTest` | 6 | HTTPS upgrade, search detection, host/domain normalization, unsafe schemes, safe external schemes, **Bing engine/template/classify** |
 | `UrlSanitizerTest` | 5 | Tracking-param stripping, non-HTTP passthrough, redirector unwrapping, unsafe targets/loops, case-insensitive tracking keys |
 | `OmniboxCommandsTest` | 4 | All `/` commands, unknown commands, shortcut expansion, command suggestions |
 | `ShieldEngineTest` | 4 | Exact/parent-suffix matches, main-frame/disabled-site protection, hot-swapping blocklist, parsing hosts/adblock lines |
 | `CurtainManagerTest` | 4 | Safe selectors, injection rejection, custom CSS sanitization/disabled rules, JS escaping + CSS building |
-| `BackupManagerTest` | 3 | v2 JSON round-trip, mapper never revives private state, preference fallback when missing |
-| `SearchSuggestClientTest` | 3 | Plain words sendable; URLs/paths/emails/secrets never sent; OpenSearch JSON parsing |
+| `BackupManagerTest` | 3 | v2 JSON round-trip (incl. new v1.2 prefs), mapper never revives private state, preference fallback when missing/invalid download location |
+| `SearchSuggestClientTest` | 4 | Plain words sendable; URLs/paths/emails/secrets never sent; OpenSearch JSON parsing; **Bing suggest endpoint/parse** |
 | `FolderPathTest` | 2 | Separators/whitespace normalization; depth cap at 3 + invalid segment sanitization |
+| `PreferencesDefaultsTest` (v1.2) | 2 | Reset restores default browsing prefs; preserves Space, sync folder, sync time and Shield metadata |
+| `WebPermissionPolicyTest` (v1.2) | 4 | Resource-to-permission mapping, grant only OS-granted resources, deny unsupported resources, geolocation/camera/mic cases |
 
-### 9.3 v1.1.0 build & release results (2026-12-25 UTC)
+### 9.3 v1.2.0 build & release results (2026-12-26 UTC)
+
+- **Debug build:** `BUILD SUCCESSFUL in 4m 7s` — 45 tasks (11 executed, 34 up-to-date, fresh `compileDebugKotlin`); `app-debug.apk`, **58,074,027 bytes**, 143 entries, SHA-256 `d6079addac34b8ef361a3484668ca7127a74922e21d252eb381da051bc5e504f`. Warnings only: deprecated WebView APIs/`Icons.Filled` auto-mirror suggestions, one always-true-condition note at `BrowserScreen.kt:116`.
+- **Release build:** `BUILD SUCCESSFUL in 1m 58s` — 48 tasks (5 executed, 43 up-to-date) on the resumed run after a host-session restart (compilation + R8 had completed before the interruption); `app-release.apk`, **5,476,978 bytes (5.22 MiB / 5.48 MB)**, 132 entries, SHA-256 `b7166b930a5dbc3986a89a9cf1ba60d74cbf1969247d9101c04c9818383cbe7e`. R8 minify + resource shrink enabled; `android.enableR8.fullMode=false` retained for host limits; release-lint tasks skipped on this host.
+- **Badging:** `package: name='com.cobweb.browser' versionCode='3' versionName='1.2.0'`; `minSdkVersion:'28'`; `targetSdkVersion:'35'`; `compileSdkVersion='35'`; `application-label:'Cobweb'`; launchable activity `com.cobweb.browser.MainActivity`.
+- **Merged manifest checks:** cleartext false, network security config, backup rules, data extraction rules, `allowBackup="true"`, POST_NOTIFICATIONS plus existing optional CAMERA/RECORD_AUDIO/FINE+COARSE_LOCATION declarations (no new manifest permissions in v1.2.0), camera/microphone features `required="false"`, `FileProvider` authority `com.cobweb.browser.fileprovider` (`exported="false"`, `grantUriPermissions="true"`), AndroidX startup/ProfileInstaller initializers and internal signature permission.
+- **APK assets verified:** `assets/error.html`, `assets/js/curtain_apply.js`, `assets/js/curtain_picker.js`, `assets/js/page_bridge.js`, `assets/js/readability.js`, `assets/shield/blocklist_domains.txt`, compiled drawable resource `drawable/ic_stat_cobweb` (`0x7f040009`). Library-shipped `assets/dexopt/baseline.prof`/`.profm` come from AndroidX dependencies; no Baseline Profile module/plugin/new dependency was added.
+- **Signing (`apksigner verify --verbose --print-certs`):**
+  - Verified: **true**; APK Signature Scheme v2 (v1/v3/v4 not used); single signer.
+  - DN: `CN=Cobweb Browser, OU=Cobweb, O=Cobweb, L=Hyderabad, ST=Telangana, C=IN`
+  - Key: RSA 4096-bit.
+  - Certificate SHA-256: `e087f75099194e865867364bd68ed7f2e840a660c83364d6a268e3dbdc183525` (same as v1.0.0/v1.1.0)
+  - Certificate SHA-1: `2f222d2dd70ec561d91b3c5f6a4871fbd7f1dbf4`
+  - Public key SHA-256: `8c3fe185f24d9d4124dad4b228597fbb1c7c1dcedfa1a9b31b5b605eaea91571`.
+- **Unit tests:** **38/38 passing** across 10 classes (0 failures/errors/skipped); see §9.2.
+
+### 9.3a v1.1.0 build & release results (2026-12-25 UTC) — previous release
 
 - **Debug build:** `BUILD SUCCESSFUL in 1h 9m 11s` (after compile fix) — `app-debug.apk`, **57,893,799 bytes**, SHA-256 `cab54df55ad50f3be704d5cfae530e8dbf0f83f629f8e8ab139ae8e854b8f83d`.
 - **Release build:** `BUILD SUCCESSFUL in 37m 29s` — 48 tasks (27 executed, 1 from cache, 20 up-to-date); `app-release.apk`, **5,362,286 bytes (5.36 MB)**, SHA-256 `9b8b9edca7501cea6a4aee135bbfece4b2da6fe2a7f5b084707d8369d5c5e1b4`.
@@ -767,7 +823,17 @@ Requires JDK 17+ and Android SDK Platform 35 / build-tools 35.0.0.
 
 ### 9.4 Release assets (GitHub)
 
-Release URL: <https://github.com/Mohammedsayeed-builder/Cobweb/releases/tag/v1.1.0> (release id `497331551`, target commit `580557c4c23a4ebc71479106711cdcc50745a46c`).
+Current release v1.2.0: <https://github.com/Mohammedsayeed-builder/Cobweb/releases/tag/v1.2.0> (release id and target commit recorded in the post-publication docs commit).
+
+| Asset | Size | SHA-256 / download |
+| --- | ---: | --- |
+| `cobweb-v1.2.0-release.apk` | 5,476,978 B | `b7166b930a5dbc3986a89a9cf1ba60d74cbf1969247d9101c04c9818383cbe7e` · <https://github.com/Mohammedsayeed-builder/Cobweb/releases/download/v1.2.0/cobweb-v1.2.0-release.apk> |
+| `cobweb-v1.2.0-debug.apk` | 58,074,027 B | `d6079addac34b8ef361a3484668ca7127a74922e21d252eb381da051bc5e504f` · <https://github.com/Mohammedsayeed-builder/Cobweb/releases/download/v1.2.0/cobweb-v1.2.0-debug.apk> |
+| `cobweb-v1.2.0-test-results.zip` | 21,725 B | `6adac9c3f5d558033aa5d6e3244e47e538177854d81015558db2a67745fbaf32` · <https://github.com/Mohammedsayeed-builder/Cobweb/releases/download/v1.2.0/cobweb-v1.2.0-test-results.zip> |
+| `cobweb-v1.2.0-docs.zip` | see `SHA256SUMS.txt` | <https://github.com/Mohammedsayeed-builder/Cobweb/releases/download/v1.2.0/cobweb-v1.2.0-docs.zip> |
+| `SHA256SUMS.txt` | see asset | <https://github.com/Mohammedsayeed-builder/Cobweb/releases/download/v1.2.0/SHA256SUMS.txt> |
+
+Previous release v1.1.0: <https://github.com/Mohammedsayeed-builder/Cobweb/releases/tag/v1.1.0> (release id `497331551`, target commit `580557c4c23a4ebc71479106711cdcc50745a46c`).
 
 | Asset | Size | SHA-256 / download |
 | --- | ---: | --- |
@@ -781,7 +847,7 @@ v1.0.0 release (baseline, versionCode 1, release id `495744207`, APK 5,168,020 b
 
 ### 9.5 Verification limits (honest status)
 
-No Android emulator or physical device was available during development. Verified: JVM tests (30/30), debug/release Gradle assembly, R8 + resource shrinking, merged manifest inspection, APK v2 signature verification, bundled asset/resource checks, Room migration SQL/entity static checks, privacy-boundary static review. **Not yet runtime-verified on hardware:** WebView engine behavior, live upgrade from v1.0.0 database, PiP, downloads/notifications, SAF folder sync, file picker, Curtain/Reader injection on real sites, Split View, WebView multi-profile support.
+No Android emulator or physical device was available during development. Verified for v1.2.0: JVM tests (38/38), debug/release Gradle assembly, R8 + resource shrinking, merged manifest inspection, APK v2 signature verification, bundled asset/resource checks, Room schema v2 unchanged, privacy-boundary static review. **Not yet runtime-verified on hardware:** async `startUpWebView` startup, renderer-death recovery, memory-trim cache/favicon pruning, runtime web permission prompts (camera/mic/location), Material You dynamic color, reduced motion, WebView engine behavior, live upgrade from v1.1.0/v1.0.0, PiP, downloads/notifications, SAF folder sync, file picker, Curtain/Reader injection on real sites, Split View at 600 dp, WebView multi-profile support.
 
 ---
 
@@ -790,11 +856,11 @@ No Android emulator or physical device was available during development. Verifie
 When modifying Cobweb, preserve these invariants:
 
 1. **Brand & licence:** Keep name **Cobweb**, package `com.cobweb.browser`, original 🕸️ vector logo, MIT `LICENSE`, `THIRD_PARTY_NOTICES.md` attribution (Readability.js Apache 2.0; Search inspiration MIT). Never rebrand to or reuse "Search"/Office Commun marks.
-2. **Privacy is non-negotiable:** No analytics, telemetry, crash SDKs, accounts, ads, feeds, push promo, or unsolicited network calls. Only network activity: page loads by WebView, opt-in search suggestions (never Private), user-triggered/weekly Wi-Fi Shield blocklist refresh over HTTPS, and user-initiated downloads. Private tabs must stay memory-only and isolated from Room/caches/settings/cookies/suggestions/backups.
+2. **Privacy is non-negotiable:** No analytics, telemetry, crash SDKs, accounts, ads, feeds, push promo, or unsolicited network calls. Only network activity: page loads by WebView, opt-in search suggestions (never Private; DuckDuckGo/Google/Brave/Bing/custom HTTPS), user-triggered/weekly Wi-Fi Shield blocklist refresh over HTTPS, and user-initiated downloads. Private tabs must stay memory-only and isolated from Room/caches/settings/cookies/suggestions/backups/Home recent chips/dynamic color. Website permissions are requested from the OS only when a site asks, granted only if OS-granted, and disclosed as app-wide.
 3. **Security defaults:** Keep `usesCleartextTraffic="false"`, strict `network_security_config`, explicit HTTP opt-in interstitial delegating externally, SSL never proceeded, hardened WebSettings, safe external schemes, backup exclusions, `POST_NOTIFICATIONS` gating, FileProvider non-exported.
 4. **Schema discipline:** Any Room entity/schema change requires bumping DB version and adding an explicit `Migration` with SQL matching entities; `fallbackToDestructiveMigration()` must never return. Update `agent.md`/docs and migration checks.
-5. **Design system:** Use semantic tokens from `ui/theme/Color.kt`, `CobwebText`, `CobwebShapes`, 4/8 spacing, ≥48 dp touch targets, ≥4.5:1 contrast, calm concise copy, TalkBack descriptions, 150–220 ms motion, exact reader themes. Avoid hard-coded colours and bloat.
-6. **Performance & build:** Keep APK small, WebView pool lazy/sleeping capped, no new heavy dependencies; preserve R8 minify/resource shrink and Gradle wrapper. On this constrained host keep Kotlin in-process / memory settings in `gradle.properties` unless build hardware improves.
+5. **Design system:** Use semantic tokens from `ui/theme/Color.kt`, `CobwebText`, `CobwebShapes`, 4/8 spacing, ≥48 dp touch targets, ≥4.5:1 contrast, calm concise copy, TalkBack descriptions, 150–220 ms motion (with `LocalReducedMotion` snapping), exact reader themes, opt-in dynamic color via `onAccentOverride` and never in Private tabs. Avoid hard-coded colours and bloat.
+6. **Performance & build:** Keep APK small, WebView pool lazy/sleeping capped, no new heavy dependencies; preserve R8 minify/resource shrink and Gradle wrapper. On this constrained host keep Kotlin in-process / memory settings in `gradle.properties` unless build hardware improves. Keep WebView startup async/feature-checked, never override renderer priority without profiling, keep `onRenderProcessGone` recovery and memory-trim handling intact.
 7. **Tests:** Add/update JVM unit tests for every pure-logic change (`UrlSanitizer`, `OmniboxCommands`, `FolderPath`, `ShieldEngine`, `CurtainManager`, `BackupManager`, classification, suggestion filtering, etc.). Run `testDebugUnitTest` + `assembleDebug`; then signed `assembleRelease` for releases.
 8. **Secrets:** Never commit keystores, passwords, PATs, `local.properties`, APKs, or build outputs (`.gitignore` enforced). Release signing uses the existing external keystore via env vars; future releases must reuse it for update compatibility.
 9. **Release checklist:** bump `versionCode`/`versionName`; update docs (`README.md`, `docs/design.md`, `docs/prd.md`, `docs/trd.md`, `docs/RELEASE_NOTES.md`, `docs/BUILD_REPORT.md`, `docs/DEVELOPMENT_LOG.md`, `agent.md`); run tests + debug + signed R8 release; verify `aapt2 dump badging`, merged manifest, APK assets, `apksigner verify`; commit/push `main`; create GitHub release at the release commit; attach APK/debug/test-results zip/docs zip/SHA256SUMS; report checksums and verification limits honestly.
@@ -815,16 +881,17 @@ When modifying Cobweb, preserve these invariants:
 | `README.md` | Public project overview, build/release links, privacy summary |
 | `LICENSE` | MIT License (Copyright (c) 2026 Cobweb contributors) |
 | `THIRD_PARTY_NOTICES.md` | Search (MIT) and Readability.js (Apache 2.0) notices |
-| `docs/prd.md` | Product Requirements Document v1.1.0 |
-| `docs/trd.md` | Technical Requirements Document v1.1.0 |
-| `docs/design.md` | Design System & UI/UX Specification v1.1.0 |
-| `docs/RELEASE_NOTES.md` | v1.1.0 release notes |
-| `docs/BUILD_REPORT.md` | Detailed v1.1.0 build, test, signing, verification report |
-| `docs/DEVELOPMENT_LOG.md` | Full development history v1.0.0 → v1.1.0 |
+| `docs/prd.md` | Product Requirements Document v1.2.0 |
+| `docs/trd.md` | Technical Requirements Document v1.2.0 |
+| `docs/design.md` | Design System & UI/UX Specification v1.2.0 |
+| `docs/RELEASE_NOTES.md` | v1.2.0 release notes |
+| `docs/BUILD_REPORT.md` | Detailed v1.2.0 build, test, signing, verification report |
+| `docs/DEVELOPMENT_LOG.md` | Full development history v1.0.0 → v1.2.0 |
 | `docs/requirements/Design.md`, `docs/requirements/Upgrade.md` | v1.1 source specs |
+| `docs/requirements/{Performance,Features,Design}-v1.2.md` | v1.2 source specs (performance guide, features, design) |
 | `docs/requirements/PRD-original.md`, `TRD-original.md`, `Design-original.md`, `Agent-Prompt-original.md` | Original v1.0 planning specs |
 | `docs/agent-prompt.md`, `docs/cobweb-logo.svg` | Original agent prompt and logo asset |
 
 ---
 
-*End of `agent.md` — Cobweb 🕸️ v1.1.0 · `com.cobweb.browser` · MIT License · <https://github.com/Mohammedsayeed-builder/Cobweb>*
+*End of `agent.md` — Cobweb 🕸️ v1.2.0 · `com.cobweb.browser` · MIT License · <https://github.com/Mohammedsayeed-builder/Cobweb>*

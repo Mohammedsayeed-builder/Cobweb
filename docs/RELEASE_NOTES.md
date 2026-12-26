@@ -1,40 +1,48 @@
-# Cobweb 🕸️ v1.1.0
+# Cobweb 🕸️ v1.2.0
 
-Cobweb v1.1.0 is a privacy, security, and usability upgrade to v1.0.0. Same package (`com.cobweb.browser`), same 🕸️ spiderweb mark, still small, quiet, local-first, account-free, and telemetry-free.
+Cobweb v1.2.0 is a performance, features, and design refresh on top of v1.1.0. Same package (`com.cobweb.browser`), same 🕸️ spiderweb mark, still small, quiet, local-first, account-free, and telemetry-free. Database schema remains v2, so v1.2.0 installs over v1.1.0 or v1.0.0 and keeps your data.
 
-## Security & privacy
+## Performance & resilience
 
-- **Cleartext traffic hardened:** `usesCleartextTraffic="false"` and a strict network security config. When HTTPS-first is active, HTTP loads show an explicit opt-in interstitial; confirming opens the HTTP URL in your external browser rather than silently downgrading Cobweb.
-- **Private tabs are memory-only:** never written to Room/history/thumbnails, purged on close, task removal, and startup (including legacy v1 private rows). Private tabs never read or write persisted site settings, hidden elements, cookies, caches, or shield cache. `FLAG_SECURE` protection retained.
-- **Zero-keystroke-leak omnibox:** local suggestions first (open tabs → bookmarks → history → commands); remote suggestions remain off by default and are never requested from Private tabs.
-- **Backup exclusions:** OS backup/transfer rules exclude the database, DataStore preferences, thumbnails, favicons, offline pages, shield cache, shared prefs, and WebView data.
-- **Fullscreen spoofing warning:** a brief overlay pill — `"Swipe down or press Back to exit fullscreen"` — appears when a page enters fullscreen video.
+- **Async WebView startup:** `WebViewStartup` checks `WebViewCompat.isStartupFeatureSupported` and calls `WebViewCompat.startUpWebView()` with a background executor and `setShouldRunUiThreadStartUpTasks(false)` when supported, falling back safely on older WebView builds. No renderer priority override.
+- **Off-main app initialization:** `AppContainer.initialize` runs on `Dispatchers.IO`; debug builds enable StrictMode logging.
+- **Renderer-death recovery:** `onRenderProcessGone` now drops the crashed runtime, clears stale tab load state, and re-keys the WebView host (`rendererEpoch`) so the tab reloads its URL in a fresh WebView instead of crashing the browser.
+- **Memory-pressure trimming:** `MainActivity.onTrimMemory` forwards real pressure levels to clear live WebView caches and prune favicon caches; `TRIM_MEMORY_UI_HIDDEN` is ignored so warm tabs stay fast.
+- **Compose efficiency:** `@Immutable` UI/value models, keyed `LazyColumn` items with `contentType` in Settings and the Tab Switcher, and a responsive grid/Large Cards layout.
 
-## Browser improvements
+## Features
 
-- **Redesigned bottom omnibox pill:** `52.dp` pill with four idle controls, domain-only text, `2.dp` progress hairline, swipe left/right to switch tabs, swipe up to open the tab switcher, and safe pull-to-refresh.
-- **Exact Design-system theme:** semantic Light / Dark / Private tokens, eight-role type scale, 4/8 spacing, 150–220ms motion, `48.dp` touch targets.
-- **Updatable Shield & tracking cleanup:** bundled fallback blocklist plus HTTPS list refresh on command or weekly on Wi-Fi, per-tab blocked count, third-party cookie toggle, and `UrlSanitizer` redirect unwrapping + tracking-parameter stripping.
-- **Curtain upgrades:** preview bar, Undo snackbar, per-site rules list with enable/disable/remove/clear and sanitized custom CSS.
-- **Site Card & cookies:** grouped Privacy/Appearance controls, per-host cookie names with one-tap clear, keep-awake, zoom and reader actions.
-- **Tab lifecycle:** lazy/sleeping tabs, multi-step undo close, 30-day Archived Tabs list, What's Playing row, auto-PiP, and tablet Split View on wide screens.
-- **Link Peek:** long-press a link for a compact preview with `Open in Tab` / `Close`.
-- **New Tab & organization:** quiet New Tab with pinned tiles, pin folders (up to 3 levels), nested bookmarks (up to 3 levels), and Spaces row above the omnibox; `SpacesSheet` for managing Spaces.
-- **Omnibox power:** `/private`, `/reader`, `/hide`, `/history`, `/bookmarks`, `/downloads`, `/settings`, `/clear` commands and `yt `, `w `, `g `, `ddg `, `gh ` shortcuts.
-- **Backup v2 & folder sync:** export/import now covers Spaces, non-private tabs, bookmarks, site settings, hidden elements and preferences, plus optional local Storage Access Framework folder sync (`cobweb-backup.json`).
-- **Downloads & offline:** download notifications with progress/pause/resume/retry/completion (`POST_NOTIFICATIONS` + `FileProvider`) and **Save Page for Offline**.
-- **Reader Mode refresh:** Light `#FAFAFB` / Sepia `#F4EFE6` / Dark `#141416`, high contrast, 85–150% scale, serif/sans, `Aa` popover, `1.6` line-height, `640.dp` column.
-- **Settings:** seven concise grouped sections covering General, Search, Privacy & Shield, Tabs, Appearance, Data & Backup, and About.
-- **Schema migration:** Room DB v2 with explicit `MIGRATION_1_2` (no destructive fallback). Existing v1.0.0 data upgrades in place.
+- **Bing search:** added Bing (`https://www.bing.com/search?q=%s`) with OpenSearch JSON suggestions (`https://api.bing.com/osjson.aspx?query=%s`). Suggestions remain off by default, are never requested from Private tabs, and sensitive input is filtered locally.
+- **Back & Forward:** overflow menu now has explicit Back and Forward actions; Forward enables only when the active page can navigate forward.
+- **Tab multi-select & swipe-to-close:** long-press or tap to select tabs, then Select all, Clear, Pin/Unpin selected, or Close N. Individual cards can be swiped closed when not selecting.
+- **Website permissions with honest disclosure:** camera, microphone, and location requests from websites now show a calm explanation and request the OS runtime permission only when needed and missing; unsupported resources are denied. A new **App permissions** list in the Site Card and Settings → Privacy & security shows grant state, Allow, and Open system settings, and states plainly that Android grants apply app-wide rather than per-site.
+- **Home refresh:** prominent home omnibox with search-engine badge and **Go**, recent local-history chips (hidden on Private tabs), and a responsive pinned grid (up to 12 entries; 4 columns on phones, 6 at ≥600 dp).
+- **Responsive layout:** Split View now enables from **600 dp** width (previously 840 dp); Tab Switcher grid adapts 2/3/4 columns; Settings content centers at a 720 dp maximum width.
+- **Material You dynamic color (opt-in):** on Android 12+, matches wallpaper tones in normal tabs only, mapped onto Cobweb’s semantic tokens. Private tabs keep the fixed deep-plum palette.
+- **Reduce motion:** new in-app setting combines with Android’s animator scale to snap pill/toggle/swipe animations and remove the Curtain preview delay.
+- **Reset settings to defaults:** confirmation dialog resets browsing preferences while preserving Spaces, tabs, bookmarks, history, sync folder, and Shield cache.
+- **Download location choice:** keep downloads in public `Downloads/Cobweb` (default) or app external storage. Backup v2 round-trips the new download, dynamic color, and reduced-motion preferences.
+
+## Design system
+
+- Home omnibox, engine badge and Go button, responsive pinned grid, and recent chips follow the calm Cobweb visual language.
+- Settings reorganized into seven clear sections: Search & omnibox, Privacy & security, Appearance & accessibility, Tabs & browsing, Downloads & offline, Data, backup & restore, About.
+- New controls keep ≥48 dp touch targets, TalkBack labels, and ≥4.5:1 contrast.
+
+## Not included / deferred
+
+- Baseline Profiles and Macrobenchmark modules are intentionally skipped (Baseline Profile dependency is not in the offline build cache; no speculative dependencies added).
+- PDF preview and Read Later are deferred to a later scoped release, along with page translation, voice input, and optional Safe Browsing.
 
 ## Install
 
-- Signed update-compatible release APK (`versionCode 2`, `versionName 1.1.0`) — install over v1.0.0 to keep data.
-- Attached debug APK for sideload/testing, checksums, docs, and JUnit test results.
-- Reminder: signing keystore is not committed; future releases must reuse the same keystore.
+- Signed update-compatible release APK (`versionCode 3`, `versionName 1.2.0`) — install over v1.1.0/v1.0.0 to keep data. Same package and signing certificate as prior releases.
+- Debug APK, unit test results, docs, and checksums attached to the release.
+- Signing keystore is not committed; future releases must reuse the same keystore.
 
 ## Known limitations
 
-- HTTP opt-in delegates the confirmed HTTP page to an external browser because platform cleartext is disabled for Cobweb.
-- Android System WebView's cookie store is process-wide on WebView builds without `MULTI_PROFILE`; Cobweb falls back to non-persistent/no-cache private WebViews and memory-only private tabs.
-- Device-level runtime verification was not possible in this build environment (no emulator/device); verification is unit tests + APK assembly/signing + static review. See `docs/BUILD_REPORT.md`.
+- Website permission grants are app-wide at the OS level (Android does not scope camera/mic/location to individual sites in this flow); the UI discloses this.
+- Private tabs remain memory-only and isolated; on WebView builds without `MULTI_PROFILE` the cookie store is process-wide and Private Mode relies on non-persistent/no-cache WebView settings.
+- Renderer recovery reloads the tab URL; unsaved form input in a crashed tab is lost. Memory-trim behavior requires hardware verification.
+- Device-level runtime verification (async startup, renderer death, trim memory, runtime permission prompts, dynamic color, reduced motion, downloads, PiP, SAF) was not possible in the build environment (no emulator/device); verification is 38 JVM unit tests + APK assembly/signing + static review. See `docs/BUILD_REPORT.md`.

@@ -1,6 +1,7 @@
 package com.cobweb.browser
 
 import android.app.DownloadManager
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -36,8 +37,10 @@ import com.cobweb.browser.data.model.OmniboxSuggestion
 import com.cobweb.browser.data.model.PeekLink
 import com.cobweb.browser.data.model.SheetState
 import com.cobweb.browser.data.model.UiState
+import com.cobweb.browser.data.model.WebPermissionPrompt
 import com.cobweb.browser.data.model.activeTab
 import com.cobweb.browser.data.prefs.BrowserPreferences
+import com.cobweb.browser.data.prefs.PreferencesDefaults
 import com.cobweb.browser.download.DownloadNotifier
 import com.cobweb.browser.engine.Article
 import com.cobweb.browser.engine.BrowserEvents
@@ -118,6 +121,8 @@ class BrowserViewModel(private val container: AppContainer) : ViewModel(), Brows
     val fileChooserRequested: SharedFlow<Unit> = _fileChooserRequested
     private val _permissionRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val permissionRequests: SharedFlow<Unit> = _permissionRequests
+    private val _webPermissionRequests = MutableSharedFlow<WebPermissionPrompt>(extraBufferCapacity = 2)
+    val webPermissionRequests: SharedFlow<WebPermissionPrompt> = _webPermissionRequests
     var fullscreenView: View? = null
         private set
 
@@ -408,7 +413,8 @@ class BrowserViewModel(private val container: AppContainer) : ViewModel(), Brows
                     progress = 0,
                     isLoadingPage = true,
                     secure = clean.startsWith("https://"),
-                    shieldBlockedCount = 0
+                    shieldBlockedCount = 0,
+                    canGoForward = false
                 )
             }
             refreshSiteState(UrlClassifier.displayDomain(clean))
@@ -445,7 +451,8 @@ class BrowserViewModel(private val container: AppContainer) : ViewModel(), Brows
                     shieldBlockedCount = 0,
                     progress = 0,
                     isLoadingPage = false,
-                    secure = true
+                    secure = true,
+                    canGoForward = false
                 )
             }
         }
@@ -473,65 +480,102 @@ class BrowserViewModel(private val container: AppContainer) : ViewModel(), Brows
                     secure = !tab.url.startsWith("http://"),
                     shieldBlockedCount = shieldCounts[id] ?: 0,
                     hiddenElements = emptyList(),
-                    siteCookies = emptyList()
+                    siteCookies = emptyList(),
+                    canGoForward = false
                 )
             }
             refreshSiteState(UrlClassifier.displayDomain(tab.url))
             pool?.evictExcept(id, keepAwakeIds())
             _state.update { it.copy(awakeTabIds = pool?.liveTabIds() ?: emptySet()) }
+            delay(40)
+            refreshNavigationState(id)
         }
     }
 
     fun closeTab(id: String) {
+        if (_state.value.tabs.none { it.id == id }) return
+        viewModelScope.launch { closeTabInternal(id, announce = true) }
+    }
+
+    /** Closes a batch of tabs (multi-select) with a single summary toast. */
+    fun closeTabs(ids: Set<String>) {
+        val actual = _state.value.tabs.filter { it.id in ids }.map { it.id }
+        if (actual.isEmpty()) return
+        _state.update { it.copy(selectedTabIds = it.selectedTabIds - actual.toSet()) }
+        viewModelScope.launch {
+            actual.forEach { closeTabInternal(it, announce = false) }
+            showToast(if (actual.size == 1) "Closed 1 tab" else "Closed ${actual.size} tabs")
+        }
+    }
+
+    private suspend fun closeTabInternal(id: String, announce: Boolean) {
         val tab = _state.value.tabs.firstOrNull { it.id == id } ?: return
         val remaining = _state.value.tabs.filter { it.id != id }
         val privateClosing = tab.isPrivate && remaining.none { it.isPrivate }
-        viewModelScope.launch {
-            if (tab.isPrivate) pool?.destroyTab(id) else pool?.sleepTab(id)
-            removeTab(tab)
-            if (!tab.isPrivate) {
-                closedStack.removeAll { it.id == tab.id }
-                if (closedStack.size >= 10) closedStack.removeFirst()
-                closedStack.addLast(tab)
-            }
-            val current = _state.value
-            val stillRemaining = current.tabs.filter { it.id != id }
-            val next = stillRemaining.filter { !it.isPrivate && it.spaceId == current.activeSpaceId }
-                .maxByOrNull { it.lastAccessedAt } ?: stillRemaining.firstOrNull()
-            val activeChanged = current.activeTabId == id
-            shieldCounts.remove(id)
-            pendingHttpFallback.remove(id)
-            lastFailedUrl.remove(id)
-            _state.update {
-                it.copy(
-                    activeTabId = if (activeChanged) next?.id else it.activeTabId,
-                    addressText = if (activeChanged) next?.displayAddress().orEmpty() else it.addressText,
-                    undoCloseTab = if (tab.isPrivate) it.undoCloseTab else closedStack.lastOrNull(),
-                    playingTabs = it.playingTabs - id,
-                    awakeTabIds = it.awakeTabIds - id,
-                    secondaryTabId = if (it.secondaryTabId == id) null else it.secondaryTabId,
-                    splitView = if (it.secondaryTabId == id) false else it.splitView,
-                    sheet = if (it.sheet == SheetState.TabSwitcher && stillRemaining.isEmpty()) SheetState.None else it.sheet
-                )
-            }
-            if (activeChanged) next?.let { refreshSiteState(UrlClassifier.displayDomain(it.url)) }
-            if (privateClosing) {
-                container.privateSessionManager.clearPrivateData()
-                if (privateFaviconHosts.isNotEmpty()) {
-                    val hosts = privateFaviconHosts.toSet()
-                    privateFaviconHosts.clear()
-                    _state.update { s -> s.copy(favicons = s.favicons - hosts) }
-                }
-            }
-            if (stillRemaining.isEmpty()) newTab()
-            showToast("Closed ${tab.title.ifBlank { UrlClassifier.displayDomain(tab.url) }}")
-            undoCloseJob?.cancel()
-            undoCloseJob = viewModelScope.launch {
-                delay(4000)
-                _state.update { s -> s.copy(undoCloseTab = null) }
+        if (tab.isPrivate) pool?.destroyTab(id) else pool?.sleepTab(id)
+        removeTab(tab)
+        if (!tab.isPrivate) {
+            closedStack.removeAll { it.id == tab.id }
+            if (closedStack.size >= 10) closedStack.removeFirst()
+            closedStack.addLast(tab)
+        }
+        val current = _state.value
+        val stillRemaining = current.tabs.filter { it.id != id }
+        val next = stillRemaining.filter { !it.isPrivate && it.spaceId == current.activeSpaceId }
+            .maxByOrNull { it.lastAccessedAt } ?: stillRemaining.firstOrNull()
+        val activeChanged = current.activeTabId == id
+        shieldCounts.remove(id)
+        pendingHttpFallback.remove(id)
+        lastFailedUrl.remove(id)
+        _state.update {
+            it.copy(
+                // Drop the row immediately so batch close sees a consistent tab list
+                // even before Room's flow re-emits.
+                tabs = it.tabs.filterNot { tab -> tab.id == id },
+                activeTabId = if (activeChanged) next?.id else it.activeTabId,
+                addressText = if (activeChanged) next?.displayAddress().orEmpty() else it.addressText,
+                undoCloseTab = if (tab.isPrivate) it.undoCloseTab else closedStack.lastOrNull(),
+                playingTabs = it.playingTabs - id,
+                awakeTabIds = it.awakeTabIds - id,
+                selectedTabIds = it.selectedTabIds - id,
+                canGoForward = if (activeChanged) false else it.canGoForward,
+                secondaryTabId = if (it.secondaryTabId == id) null else it.secondaryTabId,
+                splitView = if (it.secondaryTabId == id) false else it.splitView,
+                sheet = if (it.sheet == SheetState.TabSwitcher && stillRemaining.isEmpty()) SheetState.None else it.sheet
+            )
+        }
+        if (activeChanged) next?.let { refreshSiteState(UrlClassifier.displayDomain(it.url)) }
+        if (privateClosing) {
+            container.privateSessionManager.clearPrivateData()
+            if (privateFaviconHosts.isNotEmpty()) {
+                val hosts = privateFaviconHosts.toSet()
+                privateFaviconHosts.clear()
+                _state.update { s -> s.copy(favicons = s.favicons - hosts) }
             }
         }
+        if (stillRemaining.isEmpty()) newTab()
+        if (announce) showToast("Closed ${tab.title.ifBlank { UrlClassifier.displayDomain(tab.url) }}")
+        undoCloseJob?.cancel()
+        undoCloseJob = viewModelScope.launch {
+            delay(4000)
+            _state.update { s -> s.copy(undoCloseTab = null) }
+        }
     }
+
+    // ---------- Tab multi-select ----------
+
+    fun setTabSelection(ids: Set<String>) {
+        _state.update { it.copy(selectedTabIds = ids) }
+    }
+
+    fun toggleTabSelection(id: String) {
+        _state.update {
+            val selected = it.selectedTabIds
+            it.copy(selectedTabIds = if (id in selected) selected - id else selected + id)
+        }
+    }
+
+    fun clearTabSelection() = _state.update { it.copy(selectedTabIds = emptySet()) }
 
     fun undoCloseTab() {
         val tab = closedStack.removeLastOrNull() ?: return
@@ -570,6 +614,18 @@ class BrowserViewModel(private val container: AppContainer) : ViewModel(), Brows
         }
     }
 
+    /** Multi-select bulk pin/unpin across normal and private tabs in memory. */
+    fun setTabsPinned(ids: Set<String>, pinned: Boolean) {
+        val targets = _state.value.tabs.filter { it.id in ids }.map { it.id }
+        if (targets.isEmpty()) return
+        viewModelScope.launch {
+            targets.forEach { id ->
+                getTab(id)?.let { persistTab(it.copy(isPinned = pinned)) }
+            }
+            showToast(if (pinned) "Pinned ${targets.size} tab${if (targets.size == 1) "" else "s"}" else "Unpinned ${targets.size} tab${if (targets.size == 1) "" else "s"}")
+        }
+    }
+
     fun setPinFolder(tabId: String, rawFolder: String) {
         val folder = FolderPath.normalize(rawFolder)
         viewModelScope.launch {
@@ -601,13 +657,36 @@ class BrowserViewModel(private val container: AppContainer) : ViewModel(), Brows
     }
 
     fun goBack() {
-        val web = pool?.get(_state.value.activeTabId ?: "")?.webView ?: return
-        if (web.canGoBack()) web.goBack()
+        val id = _state.value.activeTabId ?: return
+        val web = pool?.get(id)?.webView ?: return
+        if (web.canGoBack()) {
+            web.goBack()
+            viewModelScope.launch {
+                delay(200)
+                refreshNavigationState(id)
+            }
+        }
     }
 
     fun goForward() {
-        val web = pool?.get(_state.value.activeTabId ?: "")?.webView ?: return
-        if (web.canGoForward()) web.goForward()
+        val id = _state.value.activeTabId ?: return
+        val web = pool?.get(id)?.webView ?: return
+        if (web.canGoForward()) {
+            web.goForward()
+            viewModelScope.launch {
+                delay(200)
+                refreshNavigationState(id)
+            }
+        }
+    }
+
+    private fun refreshNavigationState(tabId: String?) {
+        if (tabId == null || _state.value.activeTabId != tabId) return
+        val web = pool?.get(tabId)?.webView ?: return
+        val canForward = runCatching { web.canGoForward() }.getOrDefault(false)
+        if (_state.value.canGoForward != canForward) {
+            _state.update { it.copy(canGoForward = canForward) }
+        }
     }
 
     fun stopLoading() {
@@ -1119,7 +1198,15 @@ class BrowserViewModel(private val container: AppContainer) : ViewModel(), Brows
                 refreshSiteCookies()
             }
         }
-        _state.update { it.copy(sheet = sheet, omniboxExpanded = false, localSuggestions = emptyList(), suggestions = emptyList()) }
+        _state.update {
+            it.copy(
+                sheet = sheet,
+                omniboxExpanded = false,
+                localSuggestions = emptyList(),
+                suggestions = emptyList(),
+                selectedTabIds = if (sheet == SheetState.TabSwitcher) it.selectedTabIds else emptySet()
+            )
+        }
     }
 
     fun updatePrefs(transform: (BrowserPreferences) -> BrowserPreferences) {
@@ -1134,6 +1221,11 @@ class BrowserViewModel(private val container: AppContainer) : ViewModel(), Brows
                 pool?.applyThirdPartyCookies(runtime.webView, p.blockThirdPartyCookies, runtime.isPrivate)
             }
         }
+    }
+
+    fun resetPreferences() {
+        updatePrefs { PreferencesDefaults.reset(it) }
+        showToast("Settings reset to defaults")
     }
 
     fun toggleBookmark() {
@@ -1426,7 +1518,11 @@ class BrowserViewModel(private val container: AppContainer) : ViewModel(), Brows
                 if (canNotify) DownloadManager.Request.VISIBILITY_HIDDEN
                 else DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
             )
-            setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Cobweb/$fileName")
+            if (_state.value.prefs.downloadLocation == "app") {
+                setDestinationInExternalFilesDir(appContext, Environment.DIRECTORY_DOWNLOADS, "Cobweb/$fileName")
+            } else {
+                setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Cobweb/$fileName")
+            }
             if (!mimeType.isNullOrBlank()) setMimeType(mimeType)
             setTitle(fileName)
         }
@@ -1653,6 +1749,19 @@ class BrowserViewModel(private val container: AppContainer) : ViewModel(), Brows
         onAppClosing()
     }
 
+    /** Called from Activity.onTrimMemory; releases RAM caches without touching saved state. */
+    fun onTrimMemory(level: Int) {
+        pool?.trimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE) {
+            val keep = _state.value.tabs.map { UrlClassifier.displayDomain(it.url) }
+                .filter { it.isNotBlank() }.toSet()
+            _state.update { s ->
+                val trimmed = s.favicons.filterKeys { it in keep }
+                if (trimmed.size == s.favicons.size) s else s.copy(favicons = trimmed)
+            }
+        }
+    }
+
     fun onSslErrorDismiss() = _state.update { it.copy(sslErrorHost = null) }
     fun dismissHttpFallback() {
         val tab = _state.value.activeTab()
@@ -1759,6 +1868,10 @@ class BrowserViewModel(private val container: AppContainer) : ViewModel(), Brows
         if (tab.id !in _state.value.awakeTabIds) {
             viewModelScope.launch { _state.update { it.copy(awakeTabIds = it.awakeTabIds + tab.id) } }
         }
+        viewModelScope.launch {
+            delay(40)
+            refreshNavigationState(tab.id)
+        }
         return runtime.webView
     }
 
@@ -1778,7 +1891,8 @@ class BrowserViewModel(private val container: AppContainer) : ViewModel(), Brows
                     isLoadingPage = true,
                     progress = 5,
                     secure = url.startsWith("https://"),
-                    shieldBlockedCount = 0
+                    shieldBlockedCount = 0,
+                    canGoForward = false
                 )
             }
         }
@@ -1809,6 +1923,10 @@ class BrowserViewModel(private val container: AppContainer) : ViewModel(), Brows
         val isActive = _state.value.activeTabId == tabId
         if (isActive) {
             _state.update { it.copy(isLoadingPage = false, progress = 100, secure = url.startsWith("https://")) }
+            viewModelScope.launch {
+                delay(50)
+                refreshNavigationState(tabId)
+            }
         }
         viewModelScope.launch {
             val existing = getTab(tabId) ?: return@launch
@@ -1980,6 +2098,33 @@ class BrowserViewModel(private val container: AppContainer) : ViewModel(), Brows
         pendingFileChooser = null
     }
 
+    override fun onRenderProcessGone(tabId: String) {
+        pool?.dropCrashedTab(tabId)
+        loadedUrls.remove(tabId)
+        val wasActive = _state.value.activeTabId == tabId
+        _state.update {
+            it.copy(
+                isLoadingPage = if (wasActive) false else it.isLoadingPage,
+                progress = if (wasActive) 0 else it.progress,
+                canGoForward = if (wasActive) false else it.canGoForward,
+                // Key the WebView host on this so a fresh renderer view is attached.
+                rendererEpoch = it.rendererEpoch + 1,
+                awakeTabIds = pool?.liveTabIds() ?: emptySet()
+            )
+        }
+        if (wasActive) showToast("Page renderer restarted")
+    }
+
+    override fun onWebPermissionRequest(kind: String, permissions: Array<String>) {
+        viewModelScope.launch {
+            _webPermissionRequests.emit(WebPermissionPrompt(kind, permissions.toList()))
+        }
+    }
+
+    fun onWebPermissionResult(kind: String, results: Map<String, Boolean>) {
+        pool?.deliverWebPermissionResult(kind, results)
+    }
+
     override fun onFullscreenView(view: View?) = setFullscreenView(view)
 
     override fun onFindResults(active: Int, total: Int) {
@@ -1989,7 +2134,7 @@ class BrowserViewModel(private val container: AppContainer) : ViewModel(), Brows
     companion object {
         const val NEW_TAB_URL = "cobweb://newtab"
         private const val DESKTOP_USER_AGENT =
-            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Cobweb/1.1"
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Cobweb/1.2"
     }
 }
 

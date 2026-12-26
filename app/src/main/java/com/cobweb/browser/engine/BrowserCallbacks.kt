@@ -28,4 +28,8 @@ interface BrowserEvents {
     fun onPullRefresh(tabId: String)
     fun onScrollChanged(scrollY: Int, scrollingDown: Boolean)
     fun onDownload(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?)
+    /** Renderer process died; the host releases the WebView and re-attaches a fresh one. */
+    fun onRenderProcessGone(tabId: String)
+    /** A site asked for camera/microphone or location and the OS permission is still missing. */
+    fun onWebPermissionRequest(kind: String, permissions: Array<String>)
 }

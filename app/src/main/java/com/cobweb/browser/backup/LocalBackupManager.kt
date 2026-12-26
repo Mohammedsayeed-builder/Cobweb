@@ -75,6 +75,9 @@ object LocalBackupManager {
         put("newTabBackdrop", p.newTabBackdrop)
         put("privateScreenshotProtection", p.privateScreenshotProtection)
         put("autoPip", p.autoPip)
+        put("dynamicColor", p.dynamicColor)
+        put("reduceMotion", p.reduceMotion)
+        put("downloadLocation", p.downloadLocation)
     }
 
     fun preferencesFromJson(json: JSONObject?, base: BrowserPreferences): BrowserPreferences {
@@ -94,7 +97,11 @@ object LocalBackupManager {
             autoCloseDays = json.optInt("autoCloseDays", base.autoCloseDays),
             newTabBackdrop = json.optString("newTabBackdrop", base.newTabBackdrop),
             privateScreenshotProtection = json.optBoolean("privateScreenshotProtection", base.privateScreenshotProtection),
-            autoPip = json.optBoolean("autoPip", base.autoPip)
+            autoPip = json.optBoolean("autoPip", base.autoPip),
+            dynamicColor = json.optBoolean("dynamicColor", base.dynamicColor),
+            reduceMotion = json.optBoolean("reduceMotion", base.reduceMotion),
+            downloadLocation = json.optString("downloadLocation", base.downloadLocation)
+                .takeIf { it == "downloads" || it == "app" } ?: base.downloadLocation
         )
     }
 

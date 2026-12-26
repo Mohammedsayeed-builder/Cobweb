@@ -32,4 +32,9 @@ class SearchSuggestClientTest {
         assertEquals(listOf("alpha"), SearchSuggestClient.parseSuggestions("[[\"alpha\"]]"))
         assertEquals(emptyList<String>(), SearchSuggestClient.parseSuggestions("garbage"))
     }
+
+    @Test fun parsesBingOsjsonFormat() {
+        val json = "[\"quiet browser\",[\"quiet browser android\",\"quiet browser app\"]]"
+        assertEquals(listOf("quiet browser android", "quiet browser app"), SearchSuggestClient.parseSuggestions(json))
+    }
 }

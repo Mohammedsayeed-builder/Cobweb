@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var container: AppContainer
     private lateinit var viewModel: BrowserViewModel
+    private var pendingWebPermissionKind: String? = null
 
     private val filePicker = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         if (uris.isNullOrEmpty()) viewModel.clearFileChooser() else viewModel.deliverFileChooserUris(uris.toTypedArray())
@@ -59,6 +60,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+
+    private val webPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+        val kind = pendingWebPermissionKind
+        pendingWebPermissionKind = null
+        if (kind != null) viewModel.onWebPermissionResult(kind, results)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -99,7 +106,9 @@ class MainActivity : ComponentActivity() {
             }
             CobwebTheme(
                 themeMode = state.prefs.themeMode,
-                private = state.activeTab()?.isPrivate == true
+                private = state.activeTab()?.isPrivate == true,
+                dynamicColor = state.prefs.dynamicColor,
+                reduceMotion = state.prefs.reduceMotion
             ) {
                 BrowserScreen(
                     state = state,
@@ -121,6 +130,13 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             // Notifications are requested only when a download actually starts.
             viewModel.permissionRequests.collect { requestNotificationPermissionIfNeeded() }
+        }
+        lifecycleScope.launch {
+            // Camera, microphone and location are requested only when a site asks for them.
+            viewModel.webPermissionRequests.collect { prompt ->
+                pendingWebPermissionKind = prompt.kind
+                webPermissionLauncher.launch(prompt.permissions.toTypedArray())
+            }
         }
         startMaintenanceLoop()
     }
@@ -204,6 +220,11 @@ class MainActivity : ComponentActivity() {
             viewModel.onAppClosing()
             container.webViewPool?.destroyAll()
         }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (::viewModel.isInitialized) viewModel.onTrimMemory(level)
     }
 
     private fun startMaintenanceLoop() {

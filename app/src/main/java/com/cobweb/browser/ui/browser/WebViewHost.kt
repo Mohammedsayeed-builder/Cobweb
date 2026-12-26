@@ -17,6 +17,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -36,38 +37,43 @@ import com.cobweb.browser.ui.theme.CobwebText
 fun WebViewHost(
     tab: TabEntity,
     viewModel: BrowserViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    rendererEpoch: Int = 0
 ) {
-    AndroidView(
-        modifier = modifier.fillMaxSize(),
-        factory = { context ->
-            FrameLayout(context).apply {
-                layoutParams = ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
-            }
-        },
-        update = { container ->
-            // Swap the pooled WebView for the current tab without recreating the container.
-            val web = viewModel.obtainWebView(tab)
-            if (web != null && web.parent !== container) {
-                (web.parent as? ViewGroup)?.removeView(web)
-                container.removeAllViews()
-                web.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
-                    viewModel.onScrollChanged(scrollY, scrollY > oldScrollY)
-                }
-                container.addView(
-                    web,
-                    FrameLayout.LayoutParams(
+    // Bumping the epoch after a renderer crash re-creates the AndroidView host so a
+    // fresh WebView is attached; normal tab switches reuse the container.
+    key(rendererEpoch) {
+        AndroidView(
+            modifier = modifier.fillMaxSize(),
+            factory = { context ->
+                FrameLayout(context).apply {
+                    layoutParams = ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
-                )
-            }
-        },
-        onRelease = { container -> container.removeAllViews() }
-    )
+                }
+            },
+            update = { container ->
+                // Swap the pooled WebView for the current tab without recreating the container.
+                val web = viewModel.obtainWebView(tab)
+                if (web != null && web.parent !== container) {
+                    (web.parent as? ViewGroup)?.removeView(web)
+                    container.removeAllViews()
+                    web.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+                        viewModel.onScrollChanged(scrollY, scrollY > oldScrollY)
+                    }
+                    container.addView(
+                        web,
+                        FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                    )
+                }
+            },
+            onRelease = { container -> container.removeAllViews() }
+        )
+    }
 }
 
 @Composable

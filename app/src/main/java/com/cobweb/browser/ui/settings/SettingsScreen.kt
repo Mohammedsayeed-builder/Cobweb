@@ -2,6 +2,7 @@
 
 package com.cobweb.browser.ui.settings
 
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -17,16 +18,19 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,250 +76,331 @@ fun SettingsScreen(
 ) {
     val colors = cobwebPalette
     val prefs = state.prefs
+    var confirmReset by remember { mutableStateOf(false) }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .clip(SheetTopShape)
-            .background(colors.canvas)
+            .background(colors.canvas),
+        contentAlignment = Alignment.TopCenter
     ) {
-        Row(
+        Column(
             modifier = Modifier
+                .widthIn(max = 720.dp)
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = { viewModel.setSheet(SheetState.None) }) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Close settings", tint = colors.textPrimary)
-            }
-            Text(
-                "Settings",
-                style = CobwebText.displayTitle,
-                color = colors.textPrimary,
-                modifier = Modifier.weight(1f)
-            )
-            WebLogo(modifier = Modifier.size(24.dp).padding(end = 8.dp), tint = colors.textMuted, contentDescription = null)
-        }
-
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(560.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp)
-        ) {
-            item {
-                SettingsSection("General") {
-                    OptionsRow(
-                        title = "New tab backdrop",
-                        options = listOf("Solid" to "solid", "Gradient" to "gradient", "Mural" to "mural"),
-                        selected = prefs.newTabBackdrop,
-                        onSelect = { key -> viewModel.updatePrefs { it.copy(newTabBackdrop = key) } }
-                    )
-                    DividerRow()
-                    SwitchRow(
-                        title = "Pull to refresh",
-                        subtitle = "Only at the very top of a page",
-                        checked = prefs.pullToRefresh
-                    ) { enabled -> viewModel.updatePrefs { it.copy(pullToRefresh = enabled) } }
-                    DividerRow()
-                    SwitchRow(
-                        title = "Auto picture-in-picture",
-                        subtitle = "When leaving a tab or app with video playing",
-                        checked = prefs.autoPip
-                    ) { enabled -> viewModel.updatePrefs { it.copy(autoPip = enabled) } }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = { viewModel.setSheet(SheetState.None) }) {
+                    Icon(Icons.Default.ArrowBack, contentDescription = "Close settings", tint = colors.textPrimary)
                 }
+                Text(
+                    "Settings",
+                    style = CobwebText.displayTitle,
+                    color = colors.textPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                WebLogo(modifier = Modifier.size(24.dp).padding(end = 8.dp), tint = colors.textMuted, contentDescription = null)
             }
 
-            item {
-                SettingsSection("Search") {
-                    OptionsRow(
-                        title = "Search engine",
-                        options = SearchEngines.entries.map { it.first to it.second },
-                        selected = prefs.searchEngine,
-                        onSelect = { key -> viewModel.updatePrefs { it.copy(searchEngine = key) } }
-                    )
-                    if (prefs.searchEngine == SearchEngines.CUSTOM) {
-                        DividerRow()
-                        TextFieldRow(
-                            value = prefs.customSearchTemplate,
-                            placeholder = "https://example.com/search?q=%s",
-                            label = "Custom search URL (use %s for the query)",
-                            onValueChange = { value -> viewModel.updatePrefs { it.copy(customSearchTemplate = value) } }
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(560.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp)
+            ) {
+                item(key = "settings-search", contentType = "settings-section") {
+                    SettingsSection("Search & omnibox") {
+                        OptionsRow(
+                            title = "Search engine",
+                            options = SearchEngines.entries.map { it.first to it.second },
+                            selected = prefs.searchEngine,
+                            onSelect = { key -> viewModel.updatePrefs { it.copy(searchEngine = key) } }
                         )
-                    }
-                    DividerRow()
-                    SwitchRow(
-                        title = "Search suggestions",
-                        subtitle = "Off by default · never sent from Private tabs",
-                        checked = prefs.suggestionsEnabled
-                    ) { enabled -> viewModel.updatePrefs { it.copy(suggestionsEnabled = enabled) } }
-                    DividerRow()
-                    InfoRow(
-                        title = "Address bar commands",
-                        subtitle = "/private · /reader · /hide · /history · /bookmarks · /downloads · /settings · /clear"
-                    )
-                }
-            }
-
-            item {
-                SettingsSection("Privacy & Shield") {
-                    SwitchRow(
-                        title = "Shield (ads & trackers)",
-                        subtitle = "On by default · configurable per site",
-                        checked = prefs.shieldDefault
-                    ) { enabled -> viewModel.updatePrefs { it.copy(shieldDefault = enabled) } }
-                    DividerRow()
-                    SwitchRow(
-                        title = "Block third-party cookies",
-                        subtitle = "Cookies for unrelated domains are blocked",
-                        checked = prefs.blockThirdPartyCookies
-                    ) { enabled -> viewModel.updatePrefs { it.copy(blockThirdPartyCookies = enabled) } }
-                    DividerRow()
-                    ActionRow(
-                        title = "Update Shield filter list",
-                        subtitle = when {
-                            prefs.shieldLastUpdated > 0L ->
-                                "Last updated ${formatDate(prefs.shieldLastUpdated)} · HTTPS"
-                            else -> "Uses bundled list until updated · HTTPS"
-                        }
-                    ) { viewModel.updateShieldFilters() }
-                    DividerRow()
-                    TextFieldRow(
-                        value = prefs.shieldFilterUrl,
-                        placeholder = "https://…/blocklist.txt",
-                        label = "Filter list URL (HTTPS only)",
-                        onValueChange = { value -> viewModel.updatePrefs { it.copy(shieldFilterUrl = value) } }
-                    )
-                    DividerRow()
-                    SwitchRow(
-                        title = "Private tab screenshot protection",
-                        subtitle = "Hide recents preview while a private tab is active",
-                        checked = prefs.privateScreenshotProtection
-                    ) { enabled -> viewModel.updatePrefs { it.copy(privateScreenshotProtection = enabled) } }
-                    DividerRow()
-                    InfoRow(
-                        title = "Private browsing",
-                        subtitle = "Memory-only tabs · never saved to history, favicons, thumbnails or backups"
-                    )
-                    DividerRow()
-                    ActionRow(title = "Clear browsing history", destructive = true) { viewModel.clearHistory() }
-                    DividerRow()
-                    ActionRow(title = "Clear private session data", destructive = true) { viewModel.clearPrivateData() }
-                }
-            }
-
-            item {
-                SettingsSection("Tabs") {
-                    OptionsRow(
-                        title = "Sleeping tab timeout",
-                        options = listOf("5 min" to "5", "15 min" to "15", "30 min" to "30", "60 min" to "60", "Never" to "0"),
-                        selected = prefs.sleepingTimeoutMinutes.toString(),
-                        onSelect = { key -> viewModel.updatePrefs { it.copy(sleepingTimeoutMinutes = key.toIntOrNull() ?: 30) } }
-                    )
-                    DividerRow()
-                    OptionsRow(
-                        title = "Archive idle tabs after",
-                        options = listOf("Never" to "0", "1 day" to "1", "7 days" to "7", "30 days" to "30"),
-                        selected = prefs.autoCloseDays.toString(),
-                        onSelect = { key -> viewModel.updatePrefs { it.copy(autoCloseDays = key.toIntOrNull() ?: 7) } }
-                    )
-                    DividerRow()
-                    InfoRow(
-                        title = "Archived Tabs",
-                        subtitle = "Kept in History for 30 days instead of being closed"
-                    )
-                    DividerRow()
-                    OptionsRow(
-                        title = "Tab switcher style",
-                        options = listOf("Grid" to "grid", "Compact List" to "list"),
-                        selected = prefs.tabViewMode,
-                        onSelect = { key -> viewModel.updatePrefs { it.copy(tabViewMode = key) } }
-                    )
-                    DividerRow()
-                    ActionRow(title = "Manage Spaces") { viewModel.setSheet(SheetState.Spaces) }
-                }
-            }
-
-            item {
-                SettingsSection("Appearance") {
-                    OptionsRow(
-                        title = "Theme",
-                        options = listOf("System" to "system", "Light" to "light", "Dark" to "dark"),
-                        selected = prefs.themeMode,
-                        onSelect = { key -> viewModel.updatePrefs { it.copy(themeMode = key) } }
-                    )
-                    DividerRow()
-                    SwitchRow(
-                        title = "Darken light pages",
-                        subtitle = "Algorithmic darkening in dark mode",
-                        checked = prefs.darkenPages
-                    ) { enabled -> viewModel.updatePrefs { it.copy(darkenPages = enabled) } }
-                    DividerRow()
-                    InfoRow(
-                        title = "HTTPS-first",
-                        subtitle = "Always on · HTTP pages ask before leaving Cobweb"
-                    )
-                }
-            }
-
-            item {
-                SettingsSection("Data & Backup") {
-                    ActionRow(
-                        title = "Export backup",
-                        subtitle = "Versioned JSON with spaces, tabs, bookmarks, site settings, rules and preferences"
-                    ) { onExport() }
-                    DividerRow()
-                    ActionRow(title = "Import backup", subtitle = "Never includes private tabs or history") { onImport() }
-                    DividerRow()
-                    ActionRow(
-                        title = "Folder sync",
-                        subtitle = "Sync backup JSON to a chosen folder · ${LocalBackupManager.syncFolderLabel(prefs.syncFolderUri)}"
-                    ) { onPickSyncFolder() }
-                    DividerRow()
-                    ActionRow(
-                        title = "Sync now",
-                        subtitle = if (prefs.lastSyncAt > 0L) "Last synced ${formatDate(prefs.lastSyncAt)}" else "Not synced yet"
-                    ) { viewModel.syncToFolder(showToast = true) }
-                    DividerRow()
-                    ActionRow(title = "Restore from folder", subtitle = "Import cobweb-backup.json from the sync folder") {
-                        viewModel.restoreFromSyncFolder()
-                    }
-                }
-            }
-
-            item {
-                SettingsSection("About") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 64.dp)
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        WebLogo(modifier = Modifier.size(36.dp), tint = colors.textPrimary, contentDescription = "Cobweb")
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Cobweb 🕸️", style = CobwebText.pageTitle, color = colors.textPrimary)
-                            Text(
-                                "Version ${BuildConfig.VERSION_NAME} · Native Android WebView",
-                                style = CobwebText.rowSubtitle,
-                                color = colors.textSecondary
+                        if (prefs.searchEngine == SearchEngines.CUSTOM) {
+                            DividerRow()
+                            TextFieldRow(
+                                value = prefs.customSearchTemplate,
+                                placeholder = "https://example.com/search?q=%s",
+                                label = "Custom search URL (use %s for the query)",
+                                onValueChange = { value -> viewModel.updatePrefs { it.copy(customSearchTemplate = value) } }
                             )
                         }
+                        DividerRow()
+                        SwitchRow(
+                            title = "Search suggestions",
+                            subtitle = "Off by default · never sent from Private tabs",
+                            checked = prefs.suggestionsEnabled
+                        ) { enabled -> viewModel.updatePrefs { it.copy(suggestionsEnabled = enabled) } }
+                        DividerRow()
+                        InfoRow(
+                            title = "Address bar commands",
+                            subtitle = "/private · /reader · /hide · /history · /bookmarks · /downloads · /settings · /clear"
+                        )
                     }
-                    DividerRow()
-                    InfoRow(
-                        title = "Local-first by design",
-                        subtitle = "No analytics, no telemetry, no accounts. Data stays on this device unless you export it."
-                    )
-                    DividerRow()
-                    InfoRow(
-                        title = "Open source",
-                        subtitle = "MIT License · Includes Readability.js (Apache 2.0) and ideas adapted from Search (MIT)."
-                    )
+                }
+
+                item(key = "settings-privacy", contentType = "settings-section") {
+                    SettingsSection("Privacy & security") {
+                        SwitchRow(
+                            title = "Shield (ads & trackers)",
+                            subtitle = "On by default · configurable per site",
+                            checked = prefs.shieldDefault
+                        ) { enabled -> viewModel.updatePrefs { it.copy(shieldDefault = enabled) } }
+                        DividerRow()
+                        SwitchRow(
+                            title = "Block third-party cookies",
+                            subtitle = "Cookies for unrelated domains are blocked",
+                            checked = prefs.blockThirdPartyCookies
+                        ) { enabled -> viewModel.updatePrefs { it.copy(blockThirdPartyCookies = enabled) } }
+                        DividerRow()
+                        ActionRow(
+                            title = "Update Shield filter list",
+                            subtitle = when {
+                                prefs.shieldLastUpdated > 0L ->
+                                    "Last updated ${formatDate(prefs.shieldLastUpdated)} · HTTPS"
+                                else -> "Uses bundled list until updated · HTTPS"
+                            }
+                        ) { viewModel.updateShieldFilters() }
+                        DividerRow()
+                        TextFieldRow(
+                            value = prefs.shieldFilterUrl,
+                            placeholder = "https://…/blocklist.txt",
+                            label = "Filter list URL (HTTPS only)",
+                            onValueChange = { value -> viewModel.updatePrefs { it.copy(shieldFilterUrl = value) } }
+                        )
+                        DividerRow()
+                        SwitchRow(
+                            title = "Private tab screenshot protection",
+                            subtitle = "Hide recents preview while a private tab is active",
+                            checked = prefs.privateScreenshotProtection
+                        ) { enabled -> viewModel.updatePrefs { it.copy(privateScreenshotProtection = enabled) } }
+                        DividerRow()
+                        InfoRow(
+                            title = "Private browsing",
+                            subtitle = "Memory-only tabs · never saved to history, favicons, thumbnails or backups"
+                        )
+                        DividerRow()
+                        InfoRow(
+                            title = "HTTPS-first",
+                            subtitle = "Always on · HTTP pages ask before leaving Cobweb"
+                        )
+                        DividerRow()
+                        ActionRow(
+                            title = "App permissions",
+                            subtitle = "Camera, microphone and location · asked only when a site requests them"
+                        ) { viewModel.setSheet(SheetState.SiteCard) }
+                        DividerRow()
+                        ActionRow(title = "Clear browsing history", destructive = true) { viewModel.clearHistory() }
+                        DividerRow()
+                        ActionRow(title = "Clear private session data", destructive = true) { viewModel.clearPrivateData() }
+                    }
+                }
+
+                item(key = "settings-appearance", contentType = "settings-section") {
+                    SettingsSection("Appearance & accessibility") {
+                        OptionsRow(
+                            title = "Theme",
+                            options = listOf("System" to "system", "Light" to "light", "Dark" to "dark"),
+                            selected = prefs.themeMode,
+                            onSelect = { key -> viewModel.updatePrefs { it.copy(themeMode = key) } }
+                        )
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            DividerRow()
+                            SwitchRow(
+                                title = "Dynamic color (Material You)",
+                                subtitle = "Match wallpaper colors · normal tabs only",
+                                checked = prefs.dynamicColor
+                            ) { enabled -> viewModel.updatePrefs { it.copy(dynamicColor = enabled) } }
+                        }
+                        DividerRow()
+                        SwitchRow(
+                            title = "Reduce motion",
+                            subtitle = "Minimize transitions and delays",
+                            checked = prefs.reduceMotion
+                        ) { enabled -> viewModel.updatePrefs { it.copy(reduceMotion = enabled) } }
+                        DividerRow()
+                        SwitchRow(
+                            title = "Darken light pages",
+                            subtitle = "Algorithmic darkening in dark mode",
+                            checked = prefs.darkenPages
+                        ) { enabled -> viewModel.updatePrefs { it.copy(darkenPages = enabled) } }
+                        DividerRow()
+                        OptionsRow(
+                            title = "New tab backdrop",
+                            options = listOf("Solid" to "solid", "Gradient" to "gradient", "Mural" to "mural"),
+                            selected = prefs.newTabBackdrop,
+                            onSelect = { key -> viewModel.updatePrefs { it.copy(newTabBackdrop = key) } }
+                        )
+                    }
+                }
+
+                item(key = "settings-tabs", contentType = "settings-section") {
+                    SettingsSection("Tabs & browsing") {
+                        OptionsRow(
+                            title = "Sleeping tab timeout",
+                            options = listOf("5 min" to "5", "15 min" to "15", "30 min" to "30", "60 min" to "60", "Never" to "0"),
+                            selected = prefs.sleepingTimeoutMinutes.toString(),
+                            onSelect = { key -> viewModel.updatePrefs { it.copy(sleepingTimeoutMinutes = key.toIntOrNull() ?: 30) } }
+                        )
+                        DividerRow()
+                        OptionsRow(
+                            title = "Archive idle tabs after",
+                            options = listOf("Never" to "0", "1 day" to "1", "7 days" to "7", "30 days" to "30"),
+                            selected = prefs.autoCloseDays.toString(),
+                            onSelect = { key -> viewModel.updatePrefs { it.copy(autoCloseDays = key.toIntOrNull() ?: 7) } }
+                        )
+                        DividerRow()
+                        InfoRow(
+                            title = "Archived Tabs",
+                            subtitle = "Kept in History for 30 days instead of being closed"
+                        )
+                        DividerRow()
+                        OptionsRow(
+                            title = "Tab switcher style",
+                            options = listOf("Grid" to "grid", "Compact List" to "list"),
+                            selected = prefs.tabViewMode,
+                            onSelect = { key -> viewModel.updatePrefs { it.copy(tabViewMode = key) } }
+                        )
+                        DividerRow()
+                        ActionRow(title = "Manage Spaces") { viewModel.setSheet(SheetState.Spaces) }
+                        DividerRow()
+                        SwitchRow(
+                            title = "Pull to refresh",
+                            subtitle = "Only at the very top of a page",
+                            checked = prefs.pullToRefresh
+                        ) { enabled -> viewModel.updatePrefs { it.copy(pullToRefresh = enabled) } }
+                        DividerRow()
+                        SwitchRow(
+                            title = "Auto picture-in-picture",
+                            subtitle = "When leaving a tab or app with video playing",
+                            checked = prefs.autoPip
+                        ) { enabled -> viewModel.updatePrefs { it.copy(autoPip = enabled) } }
+                    }
+                }
+
+                item(key = "settings-downloads", contentType = "settings-section") {
+                    SettingsSection("Downloads & offline") {
+                        OptionsRow(
+                            title = "Download location",
+                            options = listOf("Downloads/Cobweb" to "downloads", "App storage" to "app"),
+                            selected = prefs.downloadLocation,
+                            onSelect = { key -> viewModel.updatePrefs { it.copy(downloadLocation = key) } }
+                        )
+                        DividerRow()
+                        ActionRow(
+                            title = "Open downloads",
+                            subtitle = "Progress, pause, retry and open finished files"
+                        ) {
+                            viewModel.refreshDownloads()
+                            viewModel.setSheet(SheetState.Downloads)
+                        }
+                        DividerRow()
+                        InfoRow(
+                            title = "Saved pages",
+                            subtitle = "Save a page offline from the menu · kept locally on this device"
+                        )
+                    }
+                }
+
+                item(key = "settings-data", contentType = "settings-section") {
+                    SettingsSection("Data, backup & restore") {
+                        ActionRow(
+                            title = "Export backup",
+                            subtitle = "Versioned JSON with spaces, tabs, bookmarks, site settings, rules and preferences"
+                        ) { onExport() }
+                        DividerRow()
+                        ActionRow(title = "Import backup", subtitle = "Never includes private tabs or history") { onImport() }
+                        DividerRow()
+                        ActionRow(
+                            title = "Folder sync",
+                            subtitle = "Sync backup JSON to a chosen folder · ${LocalBackupManager.syncFolderLabel(prefs.syncFolderUri)}"
+                        ) { onPickSyncFolder() }
+                        DividerRow()
+                        ActionRow(
+                            title = "Sync now",
+                            subtitle = if (prefs.lastSyncAt > 0L) "Last synced ${formatDate(prefs.lastSyncAt)}" else "Not synced yet"
+                        ) { viewModel.syncToFolder(showToast = true) }
+                        DividerRow()
+                        ActionRow(title = "Restore from folder", subtitle = "Import cobweb-backup.json from the sync folder") {
+                            viewModel.restoreFromSyncFolder()
+                        }
+                        DividerRow()
+                        ActionRow(
+                            title = "Reset settings to defaults",
+                            subtitle = "Keeps Spaces, tabs, sync folder and Shield cache",
+                            destructive = true
+                        ) { confirmReset = true }
+                    }
+                }
+
+                item(key = "settings-about", contentType = "settings-section") {
+                    SettingsSection("About") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 64.dp)
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            WebLogo(modifier = Modifier.size(36.dp), tint = colors.textPrimary, contentDescription = "Cobweb")
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Cobweb 🕸️", style = CobwebText.pageTitle, color = colors.textPrimary)
+                                Text(
+                                    "Version ${BuildConfig.VERSION_NAME} · Native Android WebView",
+                                    style = CobwebText.rowSubtitle,
+                                    color = colors.textSecondary
+                                )
+                            }
+                        }
+                        DividerRow()
+                        InfoRow(
+                            title = "Local-first by design",
+                            subtitle = "No analytics, no telemetry, no accounts. Data stays on this device unless you export it."
+                        )
+                        DividerRow()
+                        InfoRow(
+                            title = "Open source",
+                            subtitle = "MIT License · Includes Readability.js (Apache 2.0) and ideas adapted from Search (MIT)."
+                        )
+                    }
                 }
             }
         }
+    }
+
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            containerColor = colors.surface,
+            title = { Text("Reset settings to defaults?", style = CobwebText.pageTitle, color = colors.textPrimary) },
+            text = {
+                Text(
+                    "Browsing preferences return to their defaults. Spaces, tabs, bookmarks, sync folder and Shield filter cache are kept.",
+                    style = CobwebText.rowSubtitle,
+                    color = colors.textSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmReset = false
+                    viewModel.resetPreferences()
+                }) {
+                    Text("Reset", color = colors.danger, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmReset = false }) {
+                    Text("Cancel", color = colors.textSecondary)
+                }
+            }
+        )
     }
 }
 

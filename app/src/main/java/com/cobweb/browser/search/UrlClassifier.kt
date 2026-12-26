@@ -12,6 +12,7 @@ object SearchEngines {
     const val DUCKDUCKGO = "duckduckgo"
     const val GOOGLE = "google"
     const val BRAVE = "brave"
+    const val BING = "bing"
     const val KAGI = "kagi"
     const val CUSTOM = "custom"
 
@@ -19,13 +20,27 @@ object SearchEngines {
         "DuckDuckGo" to DUCKDUCKGO,
         "Google" to GOOGLE,
         "Brave Search" to BRAVE,
+        "Bing" to BING,
         "Kagi" to KAGI,
         "Custom" to CUSTOM
     )
 
+    fun label(key: String): String = entries.firstOrNull { it.second == key }?.first ?: "DuckDuckGo"
+
+    /** Compact glyph for the omnibox engine badge. */
+    fun badge(key: String): String = when (key) {
+        GOOGLE -> "G"
+        BRAVE -> "Br"
+        BING -> "Bi"
+        KAGI -> "K"
+        CUSTOM -> "/"
+        else -> "D"
+    }
+
     fun template(key: String, custom: String = ""): String = when (key) {
         GOOGLE -> "https://www.google.com/search?q=%s"
         BRAVE -> "https://search.brave.com/search?q=%s"
+        BING -> "https://www.bing.com/search?q=%s"
         KAGI -> "https://kagi.com/search?q=%s"
         CUSTOM -> if (custom.contains("%s") && custom.startsWith("https://")) custom
         else "https://duckduckgo.com/?q=%s"
@@ -36,6 +51,7 @@ object SearchEngines {
         DUCKDUCKGO -> "https://duckduckgo.com/ac/?q=%s&type=list"
         GOOGLE -> "https://suggestqueries.google.com/complete/search?client=firefox&q=%s"
         BRAVE -> "https://search.brave.com/api/suggest?q=%s"
+        BING -> "https://api.bing.com/osjson.aspx?query=%s"
         CUSTOM -> custom.takeIf { it.startsWith("https://") && it.contains("%s") }
         else -> null
     }

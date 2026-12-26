@@ -19,12 +19,16 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -41,8 +45,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -52,10 +59,13 @@ import com.cobweb.browser.BrowserViewModel
 import com.cobweb.browser.data.db.TabEntity
 import com.cobweb.browser.data.model.SheetState
 import com.cobweb.browser.data.model.UiState
+import com.cobweb.browser.data.model.activeTab
 import com.cobweb.browser.search.UrlClassifier
+import com.cobweb.browser.ui.components.EngineBadge
 import com.cobweb.browser.ui.components.LetterBadge
 import com.cobweb.browser.ui.components.WebLogo
 import com.cobweb.browser.ui.theme.CobwebText
+import com.cobweb.browser.ui.theme.PillShape
 import com.cobweb.browser.ui.theme.SpaceAccents
 import com.cobweb.browser.ui.theme.cobwebPalette
 import com.cobweb.browser.ui.theme.tintAccent
@@ -108,7 +118,18 @@ fun NewTabScreen(
             if (folder != null) folders.getOrPut(folder) { mutableListOf() }.add(tab)
             else singles.add(PinEntry.Single(tab))
         }
-        (singles + folders.map { (name, tabs) -> PinEntry.Folder(name, tabs) }).take(8)
+        (singles + folders.map { (name, tabs) -> PinEntry.Folder(name, tabs) }).take(12)
+    }
+    val activePrivate = state.activeTab()?.isPrivate == true
+    val recent = remember(state.history) {
+        state.history.asSequence()
+            .filter { it.url.startsWith("https://") || it.url.startsWith("http://") }
+            .sortedByDescending { it.visitedAt }
+            .map { it to UrlClassifier.displayDomain(it.url) }
+            .filter { it.second.isNotBlank() }
+            .distinctBy { it.second }
+            .take(6)
+            .toList()
     }
 
     Box(
@@ -121,8 +142,8 @@ fun NewTabScreen(
                 .fillMaxSize()
                 .padding(horizontal = 16.dp)
         ) {
-            // Intentional breathing room: the top ~22% stays empty.
-            Spacer(Modifier.fillMaxWidth().weight(0.22f))
+            // Intentional breathing room: the top stays mostly empty.
+            Spacer(Modifier.fillMaxWidth().weight(0.16f))
             Text(
                 text = space?.name ?: "Cobweb",
                 style = CobwebText.sectionLabel,
@@ -135,7 +156,49 @@ fun NewTabScreen(
                 tint = colors.textMuted,
                 contentDescription = "Cobweb"
             )
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(20.dp))
+            HomeOmnibox(state, viewModel, activePrivate)
+            if (!activePrivate && recent.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    recent.forEach { (entry, host) ->
+                        Row(
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.surface.copy(alpha = 0.8f))
+                                .border(1.dp, colors.hairline, RoundedCornerShape(12.dp))
+                                .combinedClickable(onClick = { viewModel.openUrl(entry.url) })
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .semantics { contentDescription = "Open recent $host" },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.History,
+                                contentDescription = null,
+                                tint = colors.textMuted,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                host,
+                                style = CobwebText.rowSubtitle,
+                                color = colors.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 140.dp)
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(24.dp))
 
             if (entries.isNotEmpty()) {
                 PinnedGrid(entries, state, accent, viewModel, onEditFolder = { folderEditTab = it })
@@ -252,6 +315,88 @@ fun NewTabScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HomeOmnibox(
+    state: UiState,
+    viewModel: BrowserViewModel,
+    isPrivate: Boolean
+) {
+    val colors = cobwebPalette
+    var query by remember { mutableStateOf("") }
+    val accent = if (isPrivate) colors.privateAccent else colors.accent
+    val onSubmit = {
+        val text = query.trim()
+        if (text.isNotEmpty()) {
+            viewModel.submitInput(text, private = isPrivate)
+            query = ""
+        }
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clip(PillShape)
+            .background(if (isPrivate) colors.privateBg else colors.surface)
+            .border(
+                1.dp,
+                if (isPrivate) colors.privateAccent.copy(alpha = 0.65f) else colors.hairline,
+                PillShape
+            )
+            .padding(start = 10.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        EngineBadge(
+            engineKey = state.prefs.searchEngine,
+            privateMode = isPrivate,
+            size = 28.dp
+        )
+        Spacer(Modifier.width(10.dp))
+        BasicTextField(
+            value = query,
+            onValueChange = { query = it.take(2048) },
+            modifier = Modifier.weight(1f),
+            singleLine = true,
+            textStyle = TextStyle(fontSize = 15.sp, color = colors.textPrimary),
+            cursorBrush = SolidColor(accent),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = { onSubmit() }),
+            decorationBox = { inner ->
+                if (query.isEmpty()) {
+                    Text(
+                        if (isPrivate) "Search privately or enter address" else "Search or enter address",
+                        style = CobwebText.omniboxDomain,
+                        color = colors.textMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                inner()
+            }
+        )
+        Spacer(Modifier.width(6.dp))
+        Box(
+            modifier = Modifier
+                .widthIn(min = 52.dp)
+                .height(48.dp)
+                .clip(PillShape)
+                .background(if (query.isBlank()) colors.surfaceElevated else accent)
+                .combinedClickable(onClick = onSubmit)
+                .semantics { contentDescription = "Go" }
+                .padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                "Go",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (query.isBlank()) colors.textMuted else colors.onAccent,
+                maxLines = 1
+            )
+        }
+    }
+}
+
 @Composable
 private fun PinnedGrid(
     entries: List<PinEntry>,
@@ -262,9 +407,10 @@ private fun PinnedGrid(
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val gap = 12.dp
-        val tileWidth = (maxWidth - gap * 3) / 4
+        val columns = if (maxWidth >= 600.dp) 6 else 4
+        val tileWidth = (maxWidth - gap * (columns - 1)) / columns
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            entries.chunked(4).forEach { row ->
+            entries.chunked(columns).forEach { row ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(gap)
@@ -290,7 +436,7 @@ private fun PinnedGrid(
                             )
                         }
                     }
-                    repeat(4 - row.size) { Spacer(Modifier.width(tileWidth)) }
+                    repeat(columns - row.size) { Spacer(Modifier.width(tileWidth)) }
                 }
             }
         }

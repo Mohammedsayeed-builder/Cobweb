@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -117,6 +118,12 @@ class BrowserWebViewClient(
             }
         }
         runCatching { view.evaluateJavascript(script, null) }
+    }
+
+    override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+        // App owns cleanup: release this dead WebView and attach a fresh one without killing the browser.
+        runCatching { events.onRenderProcessGone(tabId) }
+        return true
     }
 
     override fun onReceivedSslError(view: WebView, handler: android.webkit.SslErrorHandler, error: android.net.http.SslError) {

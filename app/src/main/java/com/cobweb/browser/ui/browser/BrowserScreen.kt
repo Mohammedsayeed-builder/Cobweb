@@ -79,6 +79,7 @@ import com.cobweb.browser.ui.tabs.TabSwitcherSheet
 import com.cobweb.browser.ui.theme.CobwebText
 import com.cobweb.browser.ui.theme.SheetTopShape
 import com.cobweb.browser.ui.theme.cobwebPalette
+import com.cobweb.browser.ui.theme.cobwebReducedMotion
 import com.cobweb.browser.ui.theme.frosted
 import kotlinx.coroutines.delay
 
@@ -100,7 +101,8 @@ fun BrowserScreen(
     var menuOpen by remember { mutableStateOf(false) }
     val activeTab = state.activeTab()
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val expandedWidth = LocalConfiguration.current.screenWidthDp >= 840
+    // Split View is available from compact-large widths (~600dp) and up.
+    val expandedWidth = LocalConfiguration.current.screenWidthDp >= 600
     val secondary = state.secondaryTabId?.let { id -> state.tabs.firstOrNull { it.id == id } }
     val splitActive = state.splitView && expandedWidth && secondary != null && secondary.id != activeTab?.id
     val haptic = LocalHapticFeedback.current
@@ -115,16 +117,16 @@ fun BrowserScreen(
                         Row(Modifier.fillMaxSize()) {
                             Box(Modifier.weight(1f).fillMaxHeight()) {
                                 if (activeTab.url == BrowserViewModel.NEW_TAB_URL) NewTabScreen(state, viewModel)
-                                else WebViewHost(activeTab, viewModel)
+                                else WebViewHost(activeTab, viewModel, rendererEpoch = state.rendererEpoch)
                             }
                             VerticalDivider(color = colors.hairline, thickness = 1.dp)
                             Box(Modifier.weight(1f).fillMaxHeight()) {
                                 if (secondary.url == BrowserViewModel.NEW_TAB_URL) NewTabScreen(state, viewModel)
-                                else WebViewHost(secondary, viewModel)
+                                else WebViewHost(secondary, viewModel, rendererEpoch = state.rendererEpoch)
                             }
                         }
                     } else if (activeTab != null && activeTab.url != BrowserViewModel.NEW_TAB_URL) {
-                        WebViewHost(activeTab, viewModel)
+                        WebViewHost(activeTab, viewModel, rendererEpoch = state.rendererEpoch)
                     } else {
                         NewTabScreen(state, viewModel)
                     }
@@ -150,10 +152,17 @@ fun BrowserScreen(
                 containerColor = colors.surface
             ) {
                 @Composable
-                fun Item(text: String, onClick: () -> Unit) {
+                fun Item(text: String, enabled: Boolean = true, onClick: () -> Unit) {
                     DropdownMenuItem(
-                        text = { Text(text, style = CobwebText.rowTitle, color = colors.textPrimary) },
+                        text = {
+                            Text(
+                                text,
+                                style = CobwebText.rowTitle,
+                                color = if (enabled) colors.textPrimary else colors.textMuted
+                            )
+                        },
                         onClick = { menuOpen = false; onClick() },
+                        enabled = enabled,
                         modifier = Modifier.height(48.dp)
                     )
                 }
@@ -162,6 +171,8 @@ fun BrowserScreen(
                 Item(if (state.isLoadingPage) "Stop loading" else "Reload") {
                     if (state.isLoadingPage) viewModel.stopLoading() else viewModel.reload()
                 }
+                Item("Back") { viewModel.goBack() }
+                Item("Forward", enabled = state.canGoForward) { viewModel.goForward() }
                 Item("Bookmark") { viewModel.addBookmark() }
                 Item("Reading mode") { viewModel.enterReaderMode() }
                 Item("Hide element") { viewModel.startCurtainPicker() }
@@ -362,10 +373,11 @@ private fun PeekSheet(link: PeekLink, viewModel: BrowserViewModel) {
 private fun CurtainBar(state: UiState, viewModel: BrowserViewModel, modifier: Modifier = Modifier) {
     val colors = cobwebPalette
     val candidate = state.curtainCandidate
+    val reducedMotion = cobwebReducedMotion
     // After a tap, preview the selector briefly, then hide it and offer Undo.
-    LaunchedEffect(candidate?.selector) {
+    LaunchedEffect(candidate?.selector, reducedMotion) {
         if (candidate != null) {
-            delay(550)
+            if (!reducedMotion) delay(550)
             viewModel.confirmCurtainHide()
         }
     }

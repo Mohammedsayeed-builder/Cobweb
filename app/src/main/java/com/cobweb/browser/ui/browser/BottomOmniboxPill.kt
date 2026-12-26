@@ -3,6 +3,7 @@
 package com.cobweb.browser.ui.browser
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -32,6 +33,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
@@ -63,6 +65,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -76,10 +80,12 @@ import com.cobweb.browser.data.model.SheetState
 import com.cobweb.browser.data.model.UiState
 import com.cobweb.browser.data.model.activeTab
 import com.cobweb.browser.search.UrlClassifier
+import com.cobweb.browser.ui.components.EngineBadge
 import com.cobweb.browser.ui.theme.CobwebText
 import com.cobweb.browser.ui.theme.PillShape
 import com.cobweb.browser.ui.theme.SpaceAccents
 import com.cobweb.browser.ui.theme.cobwebPalette
+import com.cobweb.browser.ui.theme.cobwebReducedMotion
 import com.cobweb.browser.ui.theme.frosted
 import kotlin.math.abs
 
@@ -116,9 +122,10 @@ fun BottomOmniboxPill(
     }
     val hasSiteActivity = state.shieldBlockedCount > 0 || state.hiddenElements.isNotEmpty()
     val collapsed = state.pillCollapsed
+    val reducedMotion = cobwebReducedMotion
     val pillHeight by animateDpAsState(
         targetValue = if (collapsed) 42.dp else 52.dp,
-        animationSpec = tween(150),
+        animationSpec = if (reducedMotion) snap() else tween(150),
         label = "pillHeight"
     )
 
@@ -375,6 +382,12 @@ private fun OmniboxEditing(
             ) {
                 Icon(Icons.Default.Close, contentDescription = "Close address bar", tint = colors.textSecondary)
             }
+            EngineBadge(
+                engineKey = state.prefs.searchEngine,
+                privateMode = isPrivate,
+                size = 24.dp
+            )
+            Spacer(Modifier.width(6.dp))
             BasicTextField(
                 value = state.addressText,
                 onValueChange = viewModel::onAddressChanged,
@@ -421,6 +434,31 @@ private fun OmniboxEditing(
                 ) {
                     Icon(Icons.Default.Close, contentDescription = "Clear address", tint = colors.textMuted, modifier = Modifier.size(18.dp))
                 }
+            }
+            val canSubmit = state.addressText.isNotBlank()
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(PillShape)
+                    .background(
+                        if (canSubmit) (if (isPrivate) colors.privateAccent else colors.accent)
+                        else colors.surfaceElevated
+                    )
+                    .combinedClickable(onClick = {
+                        if (canSubmit) {
+                            viewModel.submitInput(state.addressText, private = isPrivate)
+                            keyboard?.hide()
+                        }
+                    })
+                    .semantics { contentDescription = "Go" },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.ArrowForward,
+                    contentDescription = null,
+                    tint = if (canSubmit) (if (isPrivate) Color(0xFF141219) else colors.onAccent) else colors.textMuted,
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
         if (local.any { it.kind == "command" } || showAllCommands) {

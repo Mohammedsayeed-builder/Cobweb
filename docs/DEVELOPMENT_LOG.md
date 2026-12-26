@@ -243,3 +243,157 @@ unchanged.
 - Docs updated for v1.1.0: `README.md`, `docs/design.md`, `docs/prd.md`,
   `docs/trd.md`, `docs/RELEASE_NOTES.md`, this log, `docs/BUILD_REPORT.md`,
   plus spec copies under `docs/requirements/`.
+
+---
+
+## v1.2.0 upgrade (2026-12-26)
+
+Scope: performance guide (`Performance-v1.2.md`), feature additions
+(`Features-v1.2.md`), and design refresh (`Design-v1.2.md`). Kept the
+browser small, local-first, account-free, and telemetry-free; database
+schema stayed at **v2** (no new tables/columns), version bumped to
+`versionCode 3` / `versionName 1.2.0`, desktop UA `Cobweb/1.2`.
+
+### Performance & resilience
+
+- **Async WebView startup:** `WebViewStartup.warmUp` runs from
+  `CobwebApplication.onCreate` on a single-thread background executor. It
+  checks `WebViewFeature.isStartupFeatureSupported(...)` and calls
+  `WebViewCompat.startUpWebView()` with `WebViewStartUpConfig` built on a
+  guarded executor and `setShouldRunUiThreadStartUpTasks(false)`. No
+  renderer-priority override. Failure is swallowed so browsing is unaffected.
+- **Off-main initialization:** `AppContainer.initialize` now runs on
+  `Dispatchers.IO` (private-session purge, Shield cache load, pool creation).
+  Debug-only StrictMode policy added to `CobwebApplication`.
+- **Renderer-death recovery:** `BrowserWebViewClient.onRenderProcessGone`
+  returns `true` and emits `onRenderProcessGone(tabId)`. `WebViewPool`
+  drops/destroys the dead runtime; `BrowserViewModel` clears loaded-URL state,
+  resets loading/progress/forward state, bumps `rendererEpoch`, and
+  `WebViewHost` wraps `AndroidView` in `key(rendererEpoch)` so a fresh WebView
+  reloads the tab URL.
+- **Memory trimming:** `MainActivity.onTrimMemory` forwards real pressure
+  levels to `BrowserViewModel.onTrimMemory` → `WebViewPool.trimMemory`
+  (`clearCache(false)`) plus favicon pruning; `TRIM_MEMORY_UI_HIDDEN` is
+  deliberately ignored.
+- **Compose efficiency:** `@Immutable` on `UiState`/value models; keyed
+  `LazyColumn` items with `contentType` in Settings and Tab Switcher.
+- **Not done:** Baseline Profile / Macrobenchmark module (dependency absent
+  from the offline cache; no uncached dependency added).
+
+### Features
+
+- **Bing search:** `SearchEngines.BING` (`https://www.bing.com/search?q=%s`),
+  suggestions at `https://api.bing.com/osjson.aspx?query=%s`, label/badge
+  helpers (`Bi` badge), OpenSearch JSON parsing, and unit tests.
+- **Back/Forward:** `UiState.canGoForward`, `goBack()`/`goForward()`, and
+  overflow menu items; Forward is enabled only when possible.
+- **Tab multi-select & swipe-to-close:** `selectedTabIds`, long-press/tap
+  selection, selection header (`N selected`, Select all, Clear), bottom
+  actions (`Pin`/`Unpin`, `Close N`), batch `closeTabs(ids)` (single undo
+  entry for the last batch; immediate tab-row removal for batch consistency),
+  and horizontal swipe-to-close with reduced-motion snap.
+- **Website permissions:** `BrowserChromeClient` holds pending
+  `PermissionRequest`/geolocation callbacks and emits
+  `onWebPermissionRequest(kind, permissions)`. New pure `WebPermissionPolicy`
+  maps WebView resource strings to Android runtime permissions and grants
+  only OS-granted resources; unsupported resources (e.g. MIDI sysex) are
+  denied. `MainActivity` gained a dedicated `webPermissionLauncher` with
+  `pendingWebPermissionKind`; results flow through
+  `BrowserViewModel.onWebPermissionResult` → `WebViewPool` → all live chrome
+  clients. Added `AppPermissionsList` (`ui/components/AppPermissions.kt`) to
+  `SiteCardSheet` and a Settings → Privacy & security → App permissions
+  shortcut, with plain app-wide grant disclosure and system-settings link.
+  No new manifest permissions were added (CAMERA, RECORD_AUDIO,
+  ACCESS_FINE/COARSE_LOCATION were already declared in v1.0.0/v1.1.0).
+- **Home refresh:** `HomeOmnibox` (EngineBadge + 48 dp **Go**), recent local
+  history chips (up to 6 deduplicated domains, hidden on Private), responsive
+  pinned grid (up to 12 entries; 4 columns on phones, 6 at ≥600 dp).
+- **Download location:** preference `downloadLocation` (`"downloads"`
+  → public `Download/Cobweb`; `"app"` → external files dir `Download/Cobweb`).
+- **Deferred:** PDF preview, Read Later, page translation, voice input,
+  optional Safe Browsing.
+
+### Design refresh
+
+- Overflow menu Back/Forward; editing omnibox shows engine badge + Go.
+- Settings reorganized into seven sections (Search & omnibox, Privacy &
+  security, Appearance & accessibility, Tabs & browsing, Downloads & offline,
+  Data, backup & restore, About), centered at max `720.dp`, with **Reset
+  settings to defaults** confirmation dialog. `PreferencesDefaults.reset`
+  resets browsing preferences while preserving active Space id, sync folder
+  URI, last sync time and Shield cache metadata.
+- **Material You dynamic color:** opt-in `dynamicColor` preference (API 31+,
+  normal tabs only) maps a dynamic light/dark `ColorScheme` into
+  `CobwebColors` via `onAccentOverride`; `CobwebTheme` accepts
+  `dynamicColor`/`reduceMotion`. Settings row only shown on Android 12+.
+- **Reduce motion:** `reduceMotion` preference combined with system
+  `animator_duration_scale == 0` exposes `LocalReducedMotion`; pill height,
+  Normal/Private toggle colors, and tab swipe-close use `snap()`/skip; the
+  Curtain preview delay is removed.
+- **Responsive:** Split View threshold lowered from 840 dp to **600 dp**;
+  Tab Switcher grid uses 2/3/4 columns; Home pinned grid 4/6 columns.
+
+### Tests & backup
+
+- Unit tests grew from 30 to **38** across 10 classes: added Bing
+  template/suggest/classify checks, Bing `osjson` parsing, new-preference
+  backup round-trip + invalid `downloadLocation` fallback, new
+  `PreferencesDefaultsTest` (2) and `WebPermissionPolicyTest` (4).
+- Backup v2 adds `dynamicColor`, `reduceMotion`, `downloadLocation` to
+  preferences JSON (`BackupMappers`/`LocalBackupManager`), with safe defaults
+  for older backups.
+- Room schema remains v2; no migration required. No manifest edits were
+  required for v1.2.0; the merged manifest still carries cleartext=false,
+  network security config, backup rules, POST_NOTIFICATIONS, existing site
+  permission declarations, and FileProvider.
+
+### Build, test and release (v1.2.0)
+
+- Debug build (`testDebugUnitTest assembleDebug --offline --no-daemon
+  --console=plain`, `--max-workers=2`, fresh `compileDebugKotlin`):
+  **BUILD SUCCESSFUL in 4m 7s** — 45 tasks (11 executed, 34 up-to-date),
+  warnings only (deprecated WebView APIs/`Icons.Filled`, one
+  always-true-condition note in `BrowserScreen.kt:116`). Debug APK:
+  **58,074,027 bytes** (143 entries), SHA-256
+  `d6079addac34b8ef361a3484668ca7127a74922e21d252eb381da051bc5e504f`.
+- Release build (`assembleRelease -x lintVitalRelease
+  -x lintVitalReportRelease -x lintVitalAnalyzeRelease --offline
+  --no-daemon --console=plain --max-workers=1` with 2304 MB JVM override):
+  a prior run was interrupted by a host-session restart after release Kotlin
+  compilation/R8; the resumed run finished **BUILD SUCCESSFUL in 1m 58s** —
+  48 tasks (5 executed, 43 up-to-date). Signed R8-minified + resource-shrunk
+  release APK: **5,476,978 bytes** (132 entries), SHA-256
+  `b7166b930a5dbc3986a89a9cf1ba60d74cbf1969247d9101c04c9818383cbe7e`,
+  versionCode 3 / versionName 1.2.0.
+- `apksigner verify --verbose --print-certs`: verified true, APK Signature
+  Scheme v2, single signer, RSA 4096-bit, certificate SHA-256
+  `e087f75099194e865867364bd68ed7f2e840a660c83364d6a268e3dbdc183525` —
+  the **same v1.0.0/v1.1.0 certificate**, so v1.2.0 installs as an in-place
+  update. `aapt2 dump badging` confirms package `com.cobweb.browser`,
+  versionCode 3 / versionName 1.2.0, minSdk 28, target/compileSdk 35, label
+  Cobweb, launchable `com.cobweb.browser.MainActivity`.
+- Merged manifest verified: `usesCleartextTraffic="false"`, network security
+  config, backup/data-extraction rules, `allowBackup="true"`,
+  POST_NOTIFICATIONS plus existing optional CAMERA/RECORD_AUDIO/FINE+COARSE
+  LOCATION declarations, non-required camera/microphone features,
+  FileProvider (`com.cobweb.browser.fileprovider`, not exported), PiP, and
+  AndroidX startup/ProfileInstaller components.
+- APK assets verified: `assets/error.html`, `assets/js/curtain_apply.js`,
+  `assets/js/curtain_picker.js`, `assets/js/page_bridge.js`,
+  `assets/js/readability.js`, `assets/shield/blocklist_domains.txt`, and
+  compiled `drawable/ic_stat_cobweb` (`0x7f040009`). Library-shipped
+  `assets/dexopt/baseline.prof`/`.profm` are present from AndroidX
+  dependencies; no Baseline Profile module/plugin/dependency was added.
+- Unit tests: **38/38 passing** across 10 classes (`UrlClassifierTest` 6,
+  `UrlSanitizerTest` 5, `OmniboxCommandsTest` 4, `ShieldEngineTest` 4,
+  `CurtainManagerTest` 4, `SearchSuggestClientTest` 4,
+  `WebPermissionPolicyTest` 4, `BackupManagerTest` 3, `FolderPathTest` 2,
+  `PreferencesDefaultsTest` 2); archived in
+  `cobweb-v1.2.0-test-results.zip`.
+- Verification limits: still no emulator/device; only JVM tests, debug/release
+  assembly, R8/resource shrinking, manifest/asset/signature checks, and static
+  review. Runtime behavior (async startup, renderer recovery, trim memory,
+  permission prompts, dynamic color, reduced motion, downloads, PiP, SAF,
+  Split View, upgrade from v1.1.0) requires hardware testing. Exact commands,
+  hashes and asset details are in `docs/BUILD_REPORT.md`.
+- Release: https://github.com/Mohammedsayeed-builder/Cobweb/releases/tag/v1.2.0 (assets published; see `agent.md` §9.4 for release id, commit and checksums)

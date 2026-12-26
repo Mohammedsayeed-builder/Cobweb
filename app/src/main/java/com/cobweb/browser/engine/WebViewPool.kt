@@ -1,6 +1,7 @@
 package com.cobweb.browser.engine
 
 import android.app.ActivityManager
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -241,6 +242,39 @@ class WebViewPool(
 
     fun destroyPrivateTabs() {
         live.entries.filter { it.value.isPrivate }.map { it.key }.forEach { destroyTab(it) }
+    }
+
+    /** Drops a WebView whose renderer crashed; the host re-attaches a fresh runtime. */
+    fun dropCrashedTab(tabId: String) {
+        val runtime = live.remove(tabId) ?: return
+        runCatching { events.onMediaState(tabId, false) }
+        runCatching {
+            runtime.webView.stopLoading()
+            (runtime.webView.parent as? ViewGroup)?.removeView(runtime.webView)
+            runtime.webView.destroy()
+        }
+    }
+
+    /** Routes OS permission results to ChromeClients waiting on camera/mic or location. */
+    fun deliverWebPermissionResult(kind: String, results: Map<String, Boolean>) {
+        live.values.forEach { runtime ->
+            runCatching { runtime.chrome.onOsPermissionResult(kind, results) }
+        }
+    }
+
+    /** Releases in-memory WebView caches when Android signals real memory pressure. */
+    fun trimMemory(level: Int) {
+        // TRIM_MEMORY_UI_HIDDEN is a lifecycle hint, not pressure; keep caches warm then.
+        val pressured = level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+            level == ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ||
+            level == ComponentCallbacks2.TRIM_MEMORY_MODERATE ||
+            level == ComponentCallbacks2.TRIM_MEMORY_COMPLETE
+        if (pressured) {
+            live.values.forEach { runtime ->
+                runCatching { runtime.webView.clearCache(false) }
+            }
+        }
     }
 
     fun pauseMedia(tabId: String) {

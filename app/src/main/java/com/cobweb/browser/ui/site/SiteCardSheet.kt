@@ -59,6 +59,7 @@ import com.cobweb.browser.data.model.SheetState
 import com.cobweb.browser.data.model.UiState
 import com.cobweb.browser.data.model.activeTab
 import com.cobweb.browser.search.UrlClassifier
+import com.cobweb.browser.ui.components.AppPermissionsList
 import com.cobweb.browser.ui.components.LetterBadge
 import com.cobweb.browser.ui.theme.CardShape
 import com.cobweb.browser.ui.theme.ChipShape
@@ -280,6 +281,18 @@ fun SiteCardSheet(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+
+        Spacer(Modifier.height(18.dp))
+        GroupLabel("APP PERMISSIONS · ALL SITES")
+        Text(
+            "Camera, microphone and location are requested only when a site asks. Access you allow applies to all sites on this device.",
+            style = CobwebText.rowSubtitle,
+            color = colors.textSecondary,
+            modifier = Modifier.padding(bottom = 8.dp)
+        )
+        GroupedContainer(colors) {
+            AppPermissionsList()
         }
     }
 }

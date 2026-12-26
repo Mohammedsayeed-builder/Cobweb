@@ -1,6 +1,6 @@
 # Design System & UI/UX Specification (`design.md`)
 
-**Project:** `Cobweb` — Quiet, Minimal Android Browser · **Version:** v1.1.0  
+**Project:** `Cobweb` — Quiet, Minimal Android Browser · **Version:** v1.2.0
 **Design North Star:** *Nothing in the way.* The web page is the hero; chrome stays calm, sparse, and within thumb reach. Source spec: `docs/requirements/Design.md`.
 
 ---
@@ -93,8 +93,9 @@ Text scales naturally with Android font scale; fixed row heights are avoided whe
 - **Zero results:** Calm single-line empty state.
 
 ### 5.3 `TabSwitcherSheet`
-- **Header:** Active Space name (tap opens `SpacesSheet`), **What's Playing** row when audio/video is active (tap to switch, pause control), and search icon that expands the in-sheet filter with fixed scroll spacer.
-- **Content:** Grid (2-column default) or Compact List via `tabViewMode`. Cards use `16.dp` radius and `1.dp` hairline; active tab uses Space accent border. Sleeping tabs are slightly dimmed with a moon glyph. Private tabs are never thumbnailed. Each card has favicon, truncated title, close (`×`).
+- **Header:** Active Space name (tap opens `SpacesSheet`), **What's Playing** row when audio/video is active (tap to switch, pause control), grid/list toggle, and search icon that expands the in-sheet filter. In selection mode the header becomes `N selected`, `Select all`, `Clear`.
+- **Content:** Responsive Grid (`2/3/4` columns at `<480dp` / `≥480dp` / `≥720dp`) or Large Cards list via `tabViewMode`. Cards use `16.dp` radius, `1.dp` hairline, active Space accent border, favicon, truncated title, close (`×`); sleeping tabs are dimmed with a moon glyph and Private tabs are never thumbnailed.
+- **Multi-select & gestures:** Long-press a card to enter selection mode (tap toggles selection); bottom bar offers `Pin selected`/`Unpin selected` and `Close (N)`. Horizontal **swipe-to-close** is enabled for individual cards when not selecting; reduced motion skips the slide animation.
 - **Bottom bar (single row):** Spaces icon · `Normal | Private` segmented toggle · `+ New Tab` primary pill. Swipe up from omnibox opens this sheet; private segment opens a new private tab.
 
 ### 5.4 `SiteCardSheet` & `CurtainRulesSheet`
@@ -119,14 +120,27 @@ Text scales naturally with Android font scale; fixed row heights are avoided whe
 - Compact `Aa` popover for theme, serif toggle, high contrast, and scale slider; minimal top bar with Back to Webpage.
 
 ### 5.8 `SettingsScreen`
-Seven grouped sections using `SectionLabel` + grouped rounded containers:
-1. `GENERAL` — New Tab backdrop, pull-to-refresh, auto-PiP.
-2. `SEARCH` — default search engine (DuckDuckGo, Google, Brave, Kagi, custom HTTPS template), suggestions off by default, custom template editor.
-3. `PRIVACY & SHIELD` — Shield default, block third-party cookies, Shield list status + manual HTTPS update + custom list URL, private screenshot protection, clear history, clear private session data.
-4. `TABS` — sleeping timeout, auto-close days, tab view style, Manage Spaces.
-5. `APPEARANCE` — theme (System / Light / Dark) and darken web pages option.
-6. `DATA & BACKUP` — export/import v2 local JSON backup, choose sync folder (SAF), sync now, restore from sync folder, last sync timestamp.
+Centered `720.dp` max-width sheet with seven grouped sections using `SectionLabel` + grouped rounded containers and stable `key`/`contentType` lazy items:
+1. `SEARCH & OMNIBOX` — default search engine (DuckDuckGo, Google, Brave, Bing, Kagi, custom HTTPS template), suggestions off by default, custom template editor, address-bar command reference.
+2. `PRIVACY & SECURITY` — Shield default, block third-party cookies, Shield list status + manual HTTPS update + custom list URL, private screenshot protection, HTTPS-first note, **App permissions** shortcut, clear history, clear private session data.
+3. `APPEARANCE & ACCESSIBILITY` — theme (System / Light / Dark), opt-in **Dynamic color (Material You)** on Android 12+ (normal tabs only), **Reduce motion**, darken web pages, New Tab backdrop.
+4. `TABS & BROWSING` — sleeping timeout, archive idle tabs, tab switcher Grid/List, Manage Spaces, pull-to-refresh, auto-PiP.
+5. `DOWNLOADS & OFFLINE` — **Download location** (`Downloads/Cobweb` or app storage), Open downloads, Saved pages note.
+6. `DATA, BACKUP & RESTORE` — export/import v2 local JSON backup, choose sync folder (SAF), sync now, restore from sync folder, last sync timestamp, **Reset settings to defaults** with confirmation dialog.
 7. `ABOUT` — version (`BuildConfig.VERSION_NAME`), open-source licenses/attribution.
+
+### 5.8a `Home` / `NewTabScreen` additions (v1.2.0)
+- **Home omnibox:** Prominent pill with active `EngineBadge`, placeholder that adapts for Private, and a `52.dp` wide **Go** button (48 dp tall) that also submits via IME Go.
+- **Recent chips:** Up to 6 deduplicated local-history domains in a horizontally scrollable chip row, hidden on Private tabs. Tapping opens the URL locally.
+- **Pinned grid:** Up to 12 pinned entries/folders; **4 columns** on phones and **6 columns** at `≥600dp`; folders open the existing folder sheet.
+
+### 5.8b `SiteCardSheet` permissions
+- Adds an `APP PERMISSIONS · ALL SITES` group listing Camera, Microphone and Location with current grant state, an `Allow` action that requests the OS runtime permission, and `Open system settings`. Copy states plainly that grants apply to all sites on the device and are requested only when a site asks.
+
+### 5.8c Responsive & adaptive layout (v1.2.0)
+- Two-pane Split View threshold lowered to **`≥600dp`** window width, with responsive swatch/grid layouts above; phone layout remains single-column with bottom-reachable controls.
+- Settings content caps at `720.dp` and centers on tablets/unfolded foldables.
+- Renderer recovery re-keys the WebView host without disturbing surrounding sheets/omnibox.
 
 ### 5.9 `SpacesSheet`
 - Header, one-line subtitle, list of Spaces with colour dot, tab count, active check, delete (when >1 Space), then `NEW SPACE` name field, an 8-accent swatch grid (`48.dp` targets), and `Create Space` primary pill.
@@ -144,6 +158,7 @@ Seven grouped sections using `SectionLabel` + grouped rounded containers:
 - Short, crisp transitions (`150–220ms`) with cubic `FastOutSlowIn`-style ease; no bouncy animations.
 - Haptic feedback: subtle tick/handoff when switching tabs via pill swipe, light haptic on Curtain enter/confirm and long-press actions; tab-close undo uses `TextHandleMove`-class light feedback where available. Haptics respect system settings.
 - Sheet enter/exit is a gentle fade + subtle vertical slide; tab cards fade on close and undo restore.
+- **Reduced motion:** `cobwebReducedMotion` combines the in-app **Reduce motion** preference with Android's system `animator_duration_scale == 0`. It snaps pill height and Normal/Private tab toggle color transitions, skips tab swipe-close animation, and removes the Curtain preview delay so hiding happens immediately.
 
 ---
 
@@ -155,4 +170,7 @@ Seven grouped sections using `SectionLabel` + grouped rounded containers:
 - WCAG ≥ 4.5:1 contrast for all text, including Private palette and Reader themes.
 - Font scaling supported; rows use `heightIn(min = ...)`, titles truncate/ellipsize, and Reader supports explicit `85%–150%` scaling plus high contrast.
 - Darken web pages option uses WebKit algorithmic darkening only when supported; no JS injection.
-- Reduce-motion respect: transitions are short and non-essential animations are minimal.
+- Reduce-motion respect: in-app preference plus system animator scale flips custom animations to snap/skip (pill, Normal/Private toggle, tab swipe-close, Curtain preview delay).
+- **Dynamic color:** opt-in Material You tonal roles map onto Cobweb semantic tokens with `onAccentOverride` and `>=4.5:1` text roles; disabled automatically in Private tabs and unavailable below Android 12.
+- **TalkBack additions:** Engine badge announces `"Search engine: <label>"`, history chips announce `"Open recent <host>"`, Home Go button is labelled, and permissions rows expose title/subtitle/state.
+- Touch targets remain `>=48.dp` (including new Home Go, selection header actions, tab multi-select controls, permission Allow/System settings rows).

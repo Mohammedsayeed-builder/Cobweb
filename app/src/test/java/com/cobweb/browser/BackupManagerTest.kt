@@ -30,7 +30,10 @@ class BackupManagerTest {
             autoCloseDays = 14,
             newTabBackdrop = "mural",
             privateScreenshotProtection = true,
-            autoPip = false
+            autoPip = false,
+            dynamicColor = true,
+            reduceMotion = true,
+            downloadLocation = "app"
         )
         val data = BackupData(
             spaces = listOf(BackupMappers.spaceToJson(SpaceEntity("personal", "Personal", "#52525B", "P", 0))),
@@ -96,6 +99,9 @@ class BackupManagerTest {
         assertEquals("mural", restored.newTabBackdrop)
         assertFalse(restored.autoPip)
         assertFalse(restored.suggestionsEnabled)
+        assertTrue(restored.dynamicColor)
+        assertTrue(restored.reduceMotion)
+        assertEquals("app", restored.downloadLocation)
     }
 
     @Test fun entityMappersNeverRevivePrivateState() {
@@ -122,5 +128,10 @@ class BackupManagerTest {
         val restored = LocalBackupManager.preferencesFromJson(JSONObject(), base)
         assertEquals(base, restored)
         assertNull(LocalBackupManager.preferencesFromJson(null, base).takeIf { it != base })
+        val badLocation = LocalBackupManager.preferencesFromJson(
+            JSONObject().put("downloadLocation", "/sdcard/elsewhere"),
+            base
+        )
+        assertEquals(base.downloadLocation, badLocation.downloadLocation)
     }
 }

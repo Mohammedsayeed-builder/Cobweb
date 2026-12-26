@@ -19,6 +19,9 @@ class BrowserChromeClient(
     private val events: BrowserEvents
 ) : WebChromeClient() {
     private var customViewCallback: CustomViewCallback? = null
+    private var pendingMediaRequest: PermissionRequest? = null
+    private var pendingMediaResources: List<String> = emptyList()
+    private var pendingGeo: Pair<String, GeolocationPermissions.Callback>? = null
 
     override fun onProgressChanged(view: WebView?, newProgress: Int) {
         events.onProgress(tabId, newProgress)
@@ -65,20 +68,66 @@ class BrowserChromeClient(
     }
 
     override fun onPermissionRequest(request: PermissionRequest) {
-        val granted = request.resources.filter { resource ->
-            val osPermission = when (resource) {
-                PermissionRequest.RESOURCE_VIDEO_CAPTURE -> Manifest.permission.CAMERA
-                PermissionRequest.RESOURCE_AUDIO_CAPTURE -> Manifest.permission.RECORD_AUDIO
-                else -> null
-            }
-            osPermission != null && ContextCompat.checkSelfPermission(context, osPermission) == PackageManager.PERMISSION_GRANTED
+        val resources = WebPermissionPolicy.mediaResources(request.resources.toList())
+        if (resources.isEmpty()) {
+            // Unsupported resources (e.g. MIDI sysex) are always denied.
+            request.deny()
+            return
         }
-        if (granted.isNotEmpty()) request.grant(granted.toTypedArray()) else request.deny()
+        val missing = WebPermissionPolicy.osPermissionsFor(resources)
+            .filter { !hasPermission(it) }
+        if (missing.isEmpty()) {
+            runCatching { request.grant(resources.toTypedArray()) }.onFailure { request.deny() }
+            return
+        }
+        // Only one OS permission prompt at a time; replace any stale pending request.
+        pendingMediaRequest?.let { runCatching { it.deny() } }
+        pendingMediaRequest = request
+        pendingMediaResources = resources
+        events.onWebPermissionRequest(WebPermissionPolicy.KIND_MEDIA, missing.toTypedArray())
     }
 
     override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: GeolocationPermissions.Callback?) {
-        val allowed = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        callback?.invoke(origin ?: "", allowed, false)
+        if (callback == null) return
+        val originText = origin ?: ""
+        if (hasPermission(WebPermissionPolicy.PERM_FINE_LOCATION) ||
+            hasPermission(WebPermissionPolicy.PERM_COARSE_LOCATION)
+        ) {
+            callback.invoke(originText, true, false)
+            return
+        }
+        pendingGeo?.let { runCatching { it.second.invoke(it.first, false, false) } }
+        pendingGeo = originText to callback
+        events.onWebPermissionRequest(
+            WebPermissionPolicy.KIND_LOCATION,
+            WebPermissionPolicy.locationPermissions().toTypedArray()
+        )
     }
+
+    /** Delivered from the Activity once the user answers the OS runtime permission dialog. */
+    fun onOsPermissionResult(kind: String, results: Map<String, Boolean>) {
+        when (kind) {
+            WebPermissionPolicy.KIND_MEDIA -> {
+                val request = pendingMediaRequest ?: return
+                val resources = pendingMediaResources
+                pendingMediaRequest = null
+                pendingMediaResources = emptyList()
+                val granted = WebPermissionPolicy.grantedResources(resources, results) { hasPermission(it) }
+                if (granted.isNotEmpty()) {
+                    runCatching { request.grant(granted.toTypedArray()) }.onFailure { request.deny() }
+                } else {
+                    request.deny()
+                }
+            }
+            WebPermissionPolicy.KIND_LOCATION -> {
+                val pending = pendingGeo ?: return
+                pendingGeo = null
+                val allowed = WebPermissionPolicy.locationAllowed(results) { hasPermission(it) }
+                pending.second.invoke(pending.first, allowed, false)
+            }
+        }
+    }
+
+    private fun hasPermission(permission: String): Boolean =
+        ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 }

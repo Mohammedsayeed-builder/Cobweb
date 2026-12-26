@@ -1,6 +1,7 @@
 package com.cobweb.browser.data.model
 
 import android.graphics.Bitmap
+import androidx.compose.runtime.Immutable
 import com.cobweb.browser.data.db.ArchivedTabEntity
 import com.cobweb.browser.data.db.BookmarkEntity
 import com.cobweb.browser.data.db.HiddenElementEntity
@@ -13,6 +14,7 @@ import com.cobweb.browser.engine.Article
 
 fun UiState.activeTab(): TabEntity? = tabs.firstOrNull { it.id == activeTabId }
 
+@Immutable
 data class DownloadItem(
     val id: Long,
     val fileName: String,
@@ -26,6 +28,7 @@ data class DownloadItem(
     val mimeType: String?
 )
 
+@Immutable
 data class CurtainCandidate(
     val tabId: String,
     val selector: String,
@@ -33,15 +36,24 @@ data class CurtainCandidate(
 )
 
 /** Local-first omnibox row. kind: tab | bookmark | history | command | remote */
+@Immutable
 data class OmniboxSuggestion(
     val value: String,
     val label: String,
     val kind: String
 )
 
+@Immutable
 data class PeekLink(
     val url: String,
     val label: String
+)
+
+/** OS runtime permission prompt triggered by a page's WebView request. */
+@Immutable
+data class WebPermissionPrompt(
+    val kind: String,
+    val permissions: List<String>
 )
 
 sealed interface SheetState {
@@ -56,6 +68,7 @@ sealed interface SheetState {
     data object Spaces : SheetState
 }
 
+@Immutable
 data class UiState(
     val initialized: Boolean = false,
     val spaces: List<SpaceEntity> = emptyList(),
@@ -109,5 +122,8 @@ data class UiState(
     val toast: String? = null,
     val splitView: Boolean = false,
     val secondaryTabId: String? = null,
-    val favicons: Map<String, Bitmap> = emptyMap()
+    val favicons: Map<String, Bitmap> = emptyMap(),
+    val canGoForward: Boolean = false,
+    val rendererEpoch: Int = 0,
+    val selectedTabIds: Set<String> = emptySet()
 )

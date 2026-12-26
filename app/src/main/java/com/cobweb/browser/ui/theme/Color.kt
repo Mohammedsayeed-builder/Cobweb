@@ -48,9 +48,10 @@ data class CobwebColors(
     val success: Color,
     val privateBg: Color,
     val privateAccent: Color,
-    val isDark: Boolean
+    val isDark: Boolean,
+    val onAccentOverride: Color? = null
 ) {
-    val onAccent: Color get() = if (isDark) Color(0xFF141417) else Color(0xFFFFFFFF)
+    val onAccent: Color get() = onAccentOverride ?: if (isDark) Color(0xFF141417) else Color(0xFFFFFFFF)
     val textDisabled: Color get() = textMuted
 }
 
